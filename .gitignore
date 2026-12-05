@@ -1,0 +1,13 @@
+.build/
+build/
+.swiftpm/
+*.xcodeproj/
+DerivedData/
+Models/
+*.mlmodel
+*.mlpackage
+*.mlmodelc
+*.onnx
+*.pt
+.venv/
+.DS_Store

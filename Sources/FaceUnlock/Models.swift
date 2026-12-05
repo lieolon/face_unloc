@@ -1,0 +1,311 @@
+import AVFoundation
+import AppKit
+import Combine
+import FaceUnlockCore
+import Foundation
+import OpenDirectory
+import QuartzCore
+import ServiceManagement
+
+/// Общая логика окон: регистрация лица, тест, пароль, системные разрешения.
+@MainActor
+final class AppModel: ObservableObject {
+    let agent: UnlockAgent
+    @Published var settings: FaceUnlockSettings
+    @Published var refreshTick = 0
+
+    init(agent: UnlockAgent) {
+        self.agent = agent
+        settings = agent.settings
+        agent.onChange = { [weak self] in
+            Task { @MainActor in self?.refreshTick += 1 }
+        }
+    }
+
+    func save(_ s: FaceUnlockSettings) {
+        agent.update(settings: s)
+        settings = agent.settings
+    }
+
+    // MARK: Разрешения и автозапуск
+
+    var cameraAuthorized: Bool { CameraFeed.authorization == .authorized }
+    var accessibilityTrusted: Bool { PasswordInjector.isAccessibilityTrusted }
+
+    func requestCamera() {
+        Task {
+            if CameraFeed.authorization == .notDetermined {
+                _ = await CameraFeed.requestAccess()
+            } else {
+                NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Camera")!)
+            }
+            refreshTick += 1
+        }
+    }
+
+    func requestAccessibility() {
+        PasswordInjector.promptAccessibility()
+        NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility")!)
+    }
+
+    var loginItemEnabled: Bool { SMAppService.mainApp.status == .enabled }
+
+    func setLoginItem(_ on: Bool) {
+        do {
+            if on { try SMAppService.mainApp.register() } else { try SMAppService.mainApp.unregister() }
+        } catch {
+            Log.error("login item: \(error)")
+        }
+        refreshTick += 1
+    }
+
+    // MARK: Пароль
+
+    enum PasswordResult: Equatable { case saved, mismatch, wrongPassword, error(String) }
+
+    /// Пароль проверяется через OpenDirectory до сохранения — иначе агент будет вводить неверный пароль.
+    func storePassword(_ pw: String, confirm: String) -> PasswordResult {
+        guard pw == confirm else { return .mismatch }
+        guard !pw.isEmpty, KeystrokePlan.utf16Chunks(fromUTF8: Data(pw.utf8)) != nil else { return .error("пустой пароль или управляющие символы") }
+        do {
+            let node = try ODNode(session: ODSession.default(), type: ODNodeType(kODNodeTypeAuthentication))
+            let record = try node.record(withRecordType: kODRecordTypeUsers, name: NSUserName(), attributes: nil)
+            try record.verifyPassword(pw)
+        } catch {
+            return .wrongPassword
+        }
+        do {
+            var data = Data(pw.utf8)
+            defer { data.resetBytes(in: 0..<data.count) }
+            try SecretStore.save(data, for: .loginPassword)
+            // Сразу читаем обратно: если macOS спросит доступ — пусть спросит сейчас, а не на экране блокировки.
+            _ = try SecretStore.load(.loginPassword)
+        } catch {
+            return .error("\(error)")
+        }
+        Log.event("password-saved")
+        refreshTick += 1
+        return .saved
+    }
+
+    func clearPassword() {
+        SecretStore.delete(.loginPassword)
+        Log.event("password-cleared")
+        refreshTick += 1
+    }
+
+    // MARK: Лица
+
+    func deleteFace(_ id: UUID) {
+        var db = (try? TemplateRepository.load()) ?? TemplateDatabase()
+        db.faces.removeAll { $0.id == id }
+        try? TemplateRepository.save(db)
+        agent.reloadTemplates()
+        Log.event("face-deleted")
+    }
+
+    func addFace(name: String, embeddings: [[Float]], modelIdentifier: String) throws {
+        var db = (try? TemplateRepository.load()) ?? TemplateDatabase()
+        db.faces.append(FaceTemplate(name: name, modelIdentifier: modelIdentifier, embeddings: embeddings))
+        try TemplateRepository.save(db)
+        agent.reloadTemplates()
+        Log.event("face-enrolled", ["samples": embeddings.count])
+    }
+
+    func openModelsFolder() {
+        try? FaceUnlockPaths.ensureSupportDirectory()
+        NSWorkspace.shared.open(FaceUnlockPaths.modelsDirectory)
+    }
+
+    func reloadModel() {
+        agent.reloadTemplates()
+    }
+}
+
+/// Захват кадров для окон регистрации и теста (агент в это время не сканирует — экран разблокирован).
+final class PreviewCamera {
+    let feed = CameraFeed()
+    let queue = DispatchQueue(label: "com.lielon.FaceUnlock.preview")
+
+    func start(allowExternal: Bool, onFrame: @escaping (CVPixelBuffer, CFTimeInterval) -> Void, onError: @escaping (String) -> Void) {
+        feed.maxFPS = 10
+        feed.onFrame = onFrame
+        feed.start(allowExternal: allowExternal) { err in
+            if let err { DispatchQueue.main.async { onError("\(err)") } }
+        }
+    }
+
+    func stop() { feed.stop() }
+}
+
+// MARK: - Регистрация лица
+
+@MainActor
+final class EnrollmentModel: ObservableObject {
+    enum Bucket: String, CaseIterable { case center, left, right, up, down
+        var title: String {
+            switch self {
+            case .center: return "прямо"
+            case .left: return "влево"
+            case .right: return "вправо"
+            case .up: return "вверх"
+            case .down: return "вниз"
+            }
+        }
+    }
+
+    static let perBucket = 5
+    @Published var counts: [Bucket: Int] = [:]
+    @Published var hint = "Смотрите в камеру"
+    @Published var error: String?
+    @Published var finished = false
+    @Published var running = false
+
+    let camera = PreviewCamera()
+    private var pipeline: RecognitionPipeline?
+    private var embeddings: [[Float]] = []
+    private var lastAccepted: CFTimeInterval = 0
+    private weak var app: AppModel?
+    private var name = ""
+
+    var total: Int { counts.values.reduce(0, +) }
+    var progress: Double {
+        Double(Bucket.allCases.map { min(counts[$0] ?? 0, Self.perBucket) }.reduce(0, +)) / Double(Bucket.allCases.count * Self.perBucket)
+    }
+    var canFinish: Bool { total >= 10 && (counts[.center] ?? 0) >= 3 }
+
+    func start(app: AppModel, name: String) {
+        self.app = app
+        self.name = name
+        guard app.cameraAuthorized else { error = "Нет доступа к камере"; return }
+        do { pipeline = try app.agent.makePipeline() } catch { self.error = "\(error)"; return }
+        counts = [:]; embeddings = []; finished = false; error = nil; running = true
+        let pipeline = pipeline!
+        camera.start(allowExternal: app.settings.allowExternalCameras, onFrame: { [weak self] pb, t in
+            let report = pipeline.process(pb, computeScores: false)
+            Task { @MainActor in self?.consume(report, at: t) }
+        }, onError: { [weak self] in self?.error = $0 })
+    }
+
+    func stop() {
+        camera.stop()
+        running = false
+    }
+
+    private func bucket(for s: FaceSample) -> Bucket? {
+        let y = s.yawDegrees, p = s.pitchDegrees
+        if abs(y) < 7 && abs(p) < 7 { return .center }
+        if abs(y) >= abs(p) {
+            if y <= -10 { return .left }
+            if y >= 10 { return .right }
+        } else {
+            if p <= -8 { return .up }
+            if p >= 8 { return .down }
+        }
+        return nil
+    }
+
+    private func consume(_ r: FrameReport, at t: CFTimeInterval) {
+        guard running else { return }
+        switch r.status {
+        case .noFace: hint = "Лицо не найдено"; return
+        case .rejected(let why):
+            hint = why == "too-small" ? "Подвиньтесь ближе" : why == "pose" ? "Слишком сильный поворот" : "Держите лицо в кадре"
+            return
+        case .analyzed: break
+        }
+        guard r.faceCount == 1 else { hint = "В кадре должен быть один человек"; return }
+        guard let s = r.sample, let e = r.embedding else { return }
+        guard let b = bucket(for: s) else { hint = nextHint(); return }
+        guard (counts[b] ?? 0) < Self.perBucket, t - lastAccepted > 0.15 else { hint = nextHint(); return }
+        // Отбрасываем кадр, если он «чужой» относительно уже собранных (кто-то прошёл мимо).
+        if embeddings.count >= 3 {
+            let center = VectorMath.l2Normalized(VectorMath.mean(embeddings))
+            if VectorMath.cosine(center, e) < 0.4 { hint = "Кадр не похож на предыдущие — держите лицо в кадре"; return }
+        }
+        lastAccepted = t
+        embeddings.append(e)
+        counts[b, default: 0] += 1
+        hint = nextHint()
+        if progress >= 0.999 { finish() }
+    }
+
+    private func nextHint() -> String {
+        for b in Bucket.allCases where (counts[b] ?? 0) < Self.perBucket {
+            return "Медленно поверните голову \(b.title)"
+        }
+        return "Готово"
+    }
+
+    func finish() {
+        guard let app, let pipeline else { return }
+        stop()
+        let curated = EnrollmentCurator.curate(embeddings)
+        guard curated.count >= 8 else { error = "Слишком мало качественных кадров, попробуйте ещё раз"; return }
+        do {
+            try app.addFace(name: name, embeddings: curated, modelIdentifier: pipeline.embedder.identifier)
+            finished = true
+        } catch {
+            self.error = "Не удалось сохранить: \(error)"
+        }
+    }
+}
+
+// MARK: - Тест распознавания
+
+@MainActor
+final class RecognitionTestModel: ObservableObject {
+    @Published var lines: [String] = []
+    @Published var status = ""
+    @Published var running = false
+    @Published var error: String?
+
+    let camera = PreviewCamera()
+    private var pipeline: RecognitionPipeline?
+    private var engine: AuthEngine?
+    private var names: [UUID: String] = [:]
+
+    func start(app: AppModel) {
+        guard app.cameraAuthorized else { error = "Нет доступа к камере"; return }
+        do { pipeline = try app.agent.makePipeline() } catch { self.error = "\(error)"; return }
+        engine = AuthEngine(config: .init(settings: app.settings))
+        names = Dictionary(uniqueKeysWithValues: app.agent.templateList.map { ($0.id, $0.name) })
+        lines = []; error = nil; running = true
+        let pipeline = pipeline!
+        camera.start(allowExternal: app.settings.allowExternalCameras, onFrame: { [weak self] pb, t in
+            let r = pipeline.process(pb)
+            Task { @MainActor in self?.consume(r, at: t) }
+        }, onError: { [weak self] in self?.error = $0 })
+    }
+
+    func stop() { camera.stop(); running = false }
+
+    private func consume(_ r: FrameReport, at t: CFTimeInterval) {
+        guard running, var engine else { return }
+        var parts: [String] = []
+        switch r.status {
+        case .noFace: parts.append("лица нет")
+        case .rejected(let why): parts.append("кадр отклонён: \(why)")
+        case .analyzed:
+            let scores = r.scores.sorted { $0.value > $1.value }.map { "\(names[$0.key] ?? "?")=\(String(format: "%.3f", $0.value))" }
+            parts.append(scores.isEmpty ? "нет шаблонов" : scores.joined(separator: " "))
+            if let s = r.sample { parts.append(String(format: "yaw %.0f° pitch %.0f°", s.yawDegrees, s.pitchDegrees)) }
+            if let o = r.eyeOpenness { parts.append(String(format: "глаза %.2f", o)) }
+            parts.append("моргания \(r.blinkCount)")
+            parts.append(r.liveness.motionObserved ? "движение ✓" : "движение …")
+            if r.liveness.frozenReplaySuspected { parts.append("СТОП-КАДР") }
+            if let p = r.padLiveScore { parts.append(String(format: "PAD %.2f", p)) }
+            let d = engine.process(FrameEvidence(scores: r.scores, padLiveScore: r.padLiveScore, liveness: r.liveness, timestamp: t))
+            switch d {
+            case .pending(let why): status = "ожидание: \(why)"
+            case .unlock(let id, let score): status = "✅ РАЗБЛОКИРОВАЛ БЫ: \(names[id] ?? "?") (\(String(format: "%.3f", score)))"
+            case .noMatch(let best): status = "❌ не совпало (лучшее \(String(format: "%.3f", best)))"
+            case .spoofSuspected(let why): status = "⚠️ подозрение на подделку: \(why)"
+            }
+            self.engine = engine
+        }
+        parts.append(String(format: "%.0f мс", r.elapsedMs))
+        lines.insert(parts.joined(separator: " · "), at: 0)
+        if lines.count > 14 { lines.removeLast(lines.count - 14) }
+    }
+}
