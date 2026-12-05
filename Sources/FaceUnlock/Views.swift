@@ -32,6 +32,10 @@ struct MainView: View {
         }
         .padding()
         .frame(minWidth: 620, minHeight: 520)
+        // Разрешения меняются в Системных настройках, а не в этом окне — перепроверяем раз в секунду
+        // и при возврате в приложение.
+        .onReceive(Timer.publish(every: 1, on: .main, in: .common).autoconnect()) { _ in app.refreshPermissions() }
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in app.refreshPermissions() }
     }
 }
 
@@ -80,6 +84,13 @@ struct ReadinessView: View {
                 CheckRow(ok: app.accessibilityTrusted, title: "Универсальный доступ (ввод пароля)",
                          detail: "Системные настройки → Конфиденциальность → Универсальный доступ",
                          action: ("Разрешить", app.requestAccessibility))
+                if !app.accessibilityTrusted {
+                    HStack(alignment: .firstTextBaseline) {
+                        Text("Переключатель уже включён, а здесь всё ещё оранжевое? macOS часто применяет это разрешение только после перезапуска. Если не поможет — удалите FaceUnlock из списка кнопкой «−» и добавьте снова.")
+                            .font(.caption).foregroundStyle(.secondary)
+                        Button("Перезапустить FaceUnlock") { app.relaunch() }
+                    }
+                }
                 CheckRow(ok: app.agent.hasPassword, title: "Пароль входа сохранён в Keychain")
                 CheckRow(ok: app.agent.hasTemplates, title: "Лицо зарегистрировано", detail: "\(app.agent.templateList.count) шт.")
                 Toggle("Запускать при входе в систему", isOn: Binding(get: { app.loginItemEnabled }, set: { app.setLoginItem($0) }))

@@ -43,6 +43,28 @@ final class AppModel: ObservableObject {
         }
     }
 
+    private var lastPermissions: (Bool, Bool, Bool)?
+
+    /// Перерисовывает окно только если что-то из разрешений реально изменилось.
+    func refreshPermissions() {
+        let now = (accessibilityTrusted, cameraAuthorized, loginItemEnabled)
+        if lastPermissions.map({ $0 != now }) ?? true {
+            if let last = lastPermissions, !last.0 && now.0 { Log.event("accessibility-granted") }
+            lastPermissions = now
+            refreshTick += 1
+        }
+    }
+
+    /// Перезапуск приложения (нужен, когда macOS не применяет «Универсальный доступ» к уже запущенному процессу).
+    func relaunch() {
+        let path = Bundle.main.bundlePath
+        let p = Process()
+        p.executableURL = URL(fileURLWithPath: "/bin/sh")
+        p.arguments = ["-c", "sleep 1; /usr/bin/open -n \"$0\"", path]
+        try? p.run()
+        NSApp.terminate(nil)
+    }
+
     func requestAccessibility() {
         PasswordInjector.promptAccessibility()
         NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility")!)
