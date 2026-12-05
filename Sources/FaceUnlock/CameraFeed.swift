@@ -13,7 +13,7 @@ final class CameraFeed: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate {
         var description: String {
             switch self {
             case .notAuthorized: return "нет доступа к камере"
-            case .noSuitableCamera: return "не найдена встроенная камера"
+            case .noSuitableCamera: return "не найдена подходящая камера (для USB/iPhone включите «Разрешить внешние камеры»)"
             case .configurationFailed(let s): return "ошибка камеры: \(s)"
             }
         }
@@ -32,16 +32,28 @@ final class CameraFeed: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate {
     var onFrame: ((CVPixelBuffer, CFTimeInterval) -> Void)?
     private(set) var deviceName: String?
 
-    /// Выбор камеры: по умолчанию только встроенная камера Apple (не Continuity, не виртуальная, не USB).
+    /// Выбор камеры, по убыванию доверия:
+    ///  1. встроенная камера Mac (Apple, не Continuity);
+    ///  2. камера Apple Studio Display / Pro Display (внешняя, производитель Apple, не Continuity) — разрешена всегда;
+    ///  3. только при `allowExternal`: любая USB-камера, затем iPhone через Continuity Camera.
+    /// Виртуальные камеры (OBS и т.п.) тоже выглядят как «внешние», поэтому п.3 выключен по умолчанию.
     static func selectDevice(allowExternal: Bool) -> AVCaptureDevice? {
-        var types: [AVCaptureDevice.DeviceType] = [.builtInWideAngleCamera]
-        if allowExternal { types.append(.external) }
-        let devices = AVCaptureDevice.DiscoverySession(deviceTypes: types, mediaType: .video, position: .unspecified).devices
-        let builtIn = devices.filter { d in
-            d.deviceType == .builtInWideAngleCamera && !d.isContinuityCamera && d.manufacturer.localizedCaseInsensitiveContains("Apple")
-        }
-        if let d = builtIn.first { return d }
-        return allowExternal ? devices.first { !$0.isContinuityCamera } : nil
+        let all = AVCaptureDevice.DiscoverySession(
+            deviceTypes: [.builtInWideAngleCamera, .external, .continuityCamera],
+            mediaType: .video, position: .unspecified
+        ).devices
+        let isApple: (AVCaptureDevice) -> Bool = { $0.manufacturer.localizedCaseInsensitiveContains("Apple") }
+        if let d = all.first(where: { $0.deviceType == .builtInWideAngleCamera && !$0.isContinuityCamera && isApple($0) }) { return d }
+        if let d = all.first(where: { $0.deviceType == .external && !$0.isContinuityCamera && isApple($0) }) { return d }
+        guard allowExternal else { return nil }
+        return all.first(where: { $0.deviceType == .external && !$0.isContinuityCamera })
+            ?? all.first(where: { $0.isContinuityCamera })
+    }
+
+    /// Все видимые камеры — для подсказок в интерфейсе.
+    static func availableDeviceNames() -> [String] {
+        AVCaptureDevice.DiscoverySession(deviceTypes: [.builtInWideAngleCamera, .external, .continuityCamera], mediaType: .video, position: .unspecified)
+            .devices.map(\.localizedName)
     }
 
     static var authorization: AVAuthorizationStatus { AVCaptureDevice.authorizationStatus(for: .video) }

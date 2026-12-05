@@ -359,6 +359,8 @@ final class UnlockAgent {
             "locked": monitor.isLocked,
             "accessibilityTrusted": PasswordInjector.isAccessibilityTrusted,
             "cameraAuthorized": CameraFeed.authorization == .authorized,
+            "camera": CameraFeed.selectDevice(allowExternal: settings.allowExternalCameras)?.localizedName ?? NSNull(),
+            "camerasVisible": CameraFeed.availableDeviceNames(),
             "enrolledFaces": templates.map(\.name),
             "passwordStored": hasPassword,
             "model": pipeline?.embedder.identifier ?? NSNull(),

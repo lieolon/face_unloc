@@ -105,6 +105,45 @@ public enum FaceAlignment {
         return sum / Double(src.count)
     }
 
+    /// Оценка позы головы по 5 точкам (в порядке эталона; нос — центр области носа). Vision отдаёт yaw ступенями по 45°,
+    /// а pitch часто 0 — поэтому считаем сами:
+    ///  - yaw: смещение кончика носа от середины глаз вдоль линии глаз, в долях межглазного расстояния;
+    ///  - pitch: где нос между линией глаз и линией рта (у эталона ≈ 0.495);
+    ///  - roll: наклон линии глаз.
+    /// Знаки условные (одинаковые при регистрации и проверке); масштаб подобран так, чтобы
+    /// ~30° поворота давали ~30 «градусов».
+    public struct Pose: Equatable, Sendable {
+        public var yaw: Double
+        public var pitch: Double
+        public var roll: Double
+    }
+
+    public static let referenceNoseRatio = 0.495
+
+    public static func estimatePose(_ p: [Point2]) -> Pose? {
+        guard p.count == 5 else { return nil }
+        let eyeMid = Point2((p[0].x + p[1].x) / 2, (p[0].y + p[1].y) / 2)
+        let mouthMid = Point2((p[3].x + p[4].x) / 2, (p[3].y + p[4].y) / 2)
+        let iod = p[0].distance(to: p[1])
+        guard iod > 1e-6 else { return nil }
+        let ux = (p[1].x - p[0].x) / iod, uy = (p[1].y - p[0].y) / iod   // ось глаз
+        let nx = -uy, ny = ux                                             // нормаль (вниз по лицу)
+        let nose = p[2] - eyeMid
+        let mouth = mouthMid - eyeMid
+        let horizontal = (nose.x * ux + nose.y * uy) / iod
+        let noseDown = nose.x * nx + nose.y * ny
+        let mouthDown = mouth.x * nx + mouth.y * ny
+        guard mouthDown > 1e-6 else { return nil }
+        let ratio = noseDown / mouthDown
+        return Pose(
+            // Центр области носа выступает примерно на 0.35 межглазного расстояния:
+            // сдвиг ≈ 0.35·sin(yaw) → ~0.175 при 30°.
+            yaw: horizontal * 170,
+            pitch: (ratio - referenceNoseRatio) * 150,
+            roll: atan2(uy, ux) * 180 / .pi
+        )
+    }
+
     /// Упорядочивает 5 точек так, как ожидает эталон: глаза и углы рта сортируются по X.
     public static func canonicalFivePoints(eyeA: Point2, eyeB: Point2, nose: Point2, mouthA: Point2, mouthB: Point2) -> [Point2] {
         let eyes = eyeA.x <= eyeB.x ? [eyeA, eyeB] : [eyeB, eyeA]

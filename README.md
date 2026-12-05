@@ -51,11 +51,11 @@ scripts/build_app.sh --install
 весов разрешает только некоммерческое использование):
 
 ```bash
-python3 -m venv .venv && source .venv/bin/activate
+python3.12 -m venv .venv && source .venv/bin/activate
 ```
 
 ```bash
-pip install torch onnx onnx2torch coremltools numpy pillow
+pip install "torch==2.7.0" onnx onnx2torch coremltools numpy pillow
 ```
 
 ```bash
@@ -88,13 +88,53 @@ python3 Tools/convert_model.py --onnx /tmp/buffalo_l/w600k_r50.onnx
    выше, чем показывают чужие лица, и ниже, чем показывает ваше.
 4. Заблокируйте Mac (Ctrl+Cmd+Q), отойдите и вернитесь, либо закройте крышку и откройте её снова.
 
+## Проверка модели (ArcFace R50, 05.12.2026)
+
+Конвертация: CoreML (FP16) против PyTorch — cos 0,997. Эмбеддинг из Swift-кода совпадает с эталоном
+PyTorch на той же картинке, то есть порядок каналов и нормировка верные.
+
+Распознавание на публичных фото из примеров `ageitgey/face_recognition` (`FaceUnlock --compare`):
+
+| Пара | Сходство |
+|---|---|
+| Obama ↔ Obama, три разных снимка | 0,738 / 0,756 / 0,757 |
+| Obama ↔ Biden | −0,062 / −0,044 / −0,044 |
+
+Порог по умолчанию 0,52 стоит с запасом с обеих сторон. На живой камере свой порог лучше уточнить во
+вкладке «Тест».
+
+Диагностика:
+
+```bash
+/Applications/FaceUnlock.app/Contents/MacOS/FaceUnlock --compare a.jpg b.jpg
+```
+
+Эта команда находит и выравнивает лица на фото и печатает попарное сходство.
+
+```bash
+open -n /Applications/FaceUnlock.app --args --camera-check /tmp/fu-check
+```
+
+Эта команда ≈12 с регистрирует лицо во временный шаблон, ≈12 с распознаёт и пишет отчёт в
+`/tmp/fu-check/report.txt`.
+
+## Камера
+
+1. Сначала используется встроенная камера Mac.
+2. Если её нет, используется камера Apple Studio Display.
+3. Если нет и её, нужно включить **«Разрешить внешние камеры»**. Тогда подойдут USB-вебкамера или
+   iPhone через Continuity Camera.
+
+У **Mac mini и Mac Studio** встроенной камеры нет, поэтому им нужен третий вариант. Учтите, что
+виртуальные камеры (OBS и т.п.) тоже выглядят как «внешние», поэтому этот режим менее безопасен.
+
 ## CLI
 
 ```bash
 /Applications/FaceUnlock.app/Contents/MacOS/FaceUnlock --status
 ```
 
-Другие флаги: `--reset-lockout`, `--forget-password`, `--forget-faces`, `--help`.
+Другие флаги: `--reset-lockout`, `--forget-password`, `--forget-faces`, `--compare`, `--embed`, `--camera-check`, `--help`.
 
 ## Данные
 

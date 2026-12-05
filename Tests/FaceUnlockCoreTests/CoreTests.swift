@@ -15,6 +15,21 @@ final class FaceMathTests: XCTestCase {
         XCTAssertEqual(t.scale, 1 / s, accuracy: 1e-9)
     }
 
+    func testPoseFromReferenceIsFrontal() {
+        let pose = try! XCTUnwrap(FaceAlignment.estimatePose(FaceAlignment.arcFaceReference112))
+        XCTAssertEqual(pose.yaw, 0, accuracy: 1)
+        XCTAssertEqual(pose.pitch, 0, accuracy: 1)
+        XCTAssertEqual(pose.roll, 0, accuracy: 1)
+        // Нос смещён на треть межглазного расстояния — заметный поворот; поворот кадра на 20° меняет только roll.
+        var turned = FaceAlignment.arcFaceReference112
+        turned[2].x += 0.33 * 35.2
+        XCTAssertGreaterThan(FaceAlignment.estimatePose(turned)!.yaw, 25)
+        let a = 20.0 * .pi / 180
+        let rotated = FaceAlignment.arcFaceReference112.map { Point2(cos(a) * $0.x - sin(a) * $0.y, sin(a) * $0.x + cos(a) * $0.y) }
+        let rp = FaceAlignment.estimatePose(rotated)!
+        XCTAssertEqual(rp.yaw, 0, accuracy: 1); XCTAssertEqual(rp.pitch, 0, accuracy: 1); XCTAssertEqual(rp.roll, 20, accuracy: 0.5)
+    }
+
     func testCanonicalOrderSortsByX() {
         let pts = FaceAlignment.canonicalFivePoints(eyeA: Point2(80, 50), eyeB: Point2(30, 50), nose: Point2(55, 70), mouthA: Point2(75, 90), mouthB: Point2(35, 90))
         XCTAssertEqual(pts[0].x, 30); XCTAssertEqual(pts[1].x, 80)

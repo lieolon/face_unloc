@@ -5,8 +5,9 @@
 
 Пример (ArcFace R50 из InsightFace buffalo_l — ЛИЦЕНЗИЯ ВЕСОВ: только некоммерческое использование):
 
-    python3 -m venv .venv && source .venv/bin/activate
-    pip install torch onnx onnx2torch coremltools numpy
+    # Python 3.12 (у coremltools 9 нет нативных библиотек под 3.14 — без них .mlpackage не сохранить)
+    python3.12 -m venv .venv && source .venv/bin/activate
+    pip install "torch==2.7.0" onnx onnx2torch coremltools numpy pillow
     curl -L -o /tmp/buffalo_l.zip https://github.com/deepinsight/insightface/releases/download/v0.7/buffalo_l.zip
     unzip -o /tmp/buffalo_l.zip w600k_r50.onnx -d /tmp/buffalo_l
     python3 Tools/convert_model.py --onnx /tmp/buffalo_l/w600k_r50.onnx

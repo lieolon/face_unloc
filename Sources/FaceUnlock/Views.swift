@@ -71,6 +71,12 @@ struct ReadinessView: View {
                     Button("Перезагрузить модель") { app.reloadModel() }
                 }
                 CheckRow(ok: app.cameraAuthorized, title: "Доступ к камере", action: ("Разрешить", app.requestCamera))
+                let cam = CameraFeed.selectDevice(allowExternal: app.settings.allowExternalCameras)
+                let others = CameraFeed.availableDeviceNames()
+                CheckRow(ok: cam != nil, title: "Камера: \(cam?.localizedName ?? "не найдена")",
+                         detail: cam != nil ? "" : (others.isEmpty
+                            ? "Подключите USB-камеру или iPhone (Continuity Camera), затем включите «Разрешить внешние камеры» в настройках"
+                            : "Найдены: \(others.joined(separator: ", ")) — включите «Разрешить внешние камеры» в настройках"))
                 CheckRow(ok: app.accessibilityTrusted, title: "Универсальный доступ (ввод пароля)",
                          detail: "Системные настройки → Конфиденциальность → Универсальный доступ",
                          action: ("Разрешить", app.requestAccessibility))

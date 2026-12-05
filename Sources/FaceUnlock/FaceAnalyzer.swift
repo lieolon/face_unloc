@@ -58,12 +58,6 @@ final class FaceAnalyzer {
         let faceWidth = face.boundingBox.width * width
         guard faceWidth >= minFaceWidth else { return .rejected("too-small", faceCount: faces.count) }
 
-        let yaw = (face.yaw?.doubleValue ?? 0) * 180 / .pi
-        let pitch = (face.pitch?.doubleValue ?? 0) * 180 / .pi
-        let roll = (face.roll?.doubleValue ?? 0) * 180 / .pi
-        guard abs(yaw) <= maxPoseDegrees, abs(pitch) <= maxPoseDegrees else {
-            return .rejected("pose", faceCount: faces.count)
-        }
 
         // Vision отдаёт координаты с началом внизу слева — переворачиваем Y.
         func pts(_ region: VNFaceLandmarkRegion2D?) -> [Point2] {
@@ -78,9 +72,9 @@ final class FaceAnalyzer {
         let leftEye = pts(lm.leftEye), rightEye = pts(lm.rightEye)
         let eyeA = center(pts(lm.leftPupil)) ?? center(leftEye)
         let eyeB = center(pts(lm.rightPupil)) ?? center(rightEye)
-        // Кончик носа: нижняя точка «гребня» носа, иначе центр области носа.
-        let crest = pts(lm.noseCrest)
-        let nose = crest.max(by: { $0.y < $1.y }) ?? center(pts(lm.nose))
+        // Нос: центр области носа. Нижняя точка «гребня» (noseCrest) у Vision нестабильна по X
+        // (±0.2–0.35 межглазного расстояния даже анфас), центр области — стабилен.
+        let nose = center(pts(lm.nose)) ?? pts(lm.noseCrest).max(by: { $0.y < $1.y })
         let lips = pts(lm.outerLips)
         let mouthA = lips.min(by: { $0.x < $1.x })
         let mouthB = lips.max(by: { $0.x < $1.x })
@@ -88,6 +82,12 @@ final class FaceAnalyzer {
             return .rejected("landmarks-incomplete", faceCount: faces.count)
         }
         let five = FaceAlignment.canonicalFivePoints(eyeA: eyeA, eyeB: eyeB, nose: nose, mouthA: mouthA, mouthB: mouthB)
+        // Поза — по своим точкам: Vision отдаёт yaw ступенями по 45°, а pitch часто 0.
+        guard let pose = FaceAlignment.estimatePose(five) else { return .rejected("pose", faceCount: faces.count) }
+        let yaw = pose.yaw, pitch = pose.pitch, roll = pose.roll
+        guard abs(yaw) <= maxPoseDegrees, abs(pitch) <= maxPoseDegrees else {
+            return .rejected("pose", faceCount: faces.count)
+        }
 
         let scale = Double(outputSize) / 112.0
         let ref = FaceAlignment.arcFaceReference112.map { Point2($0.x * scale, $0.y * scale) }
