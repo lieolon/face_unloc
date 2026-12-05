@@ -193,8 +193,13 @@ final class FaceEmbedder {
     let core: CoreMLImageModel
     var identifier: String { core.identifier }
 
+    /// Модель взята из ресурсов приложения, а не из папки пользователя.
+    let isBundled: Bool
+
     init() throws {
-        core = try CoreMLImageModel(url: try CoreMLImageModel.locate(baseName: Self.baseName))
+        let url = try CoreMLImageModel.locate(baseName: Self.baseName)
+        isBundled = url.path.hasPrefix(Bundle.main.bundlePath)
+        core = try CoreMLImageModel(url: url)
     }
 
     func embed(_ face: AlignedFace) throws -> [Float] {

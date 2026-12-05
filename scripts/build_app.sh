@@ -34,6 +34,7 @@ rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
 cp "$BIN" "$APP/Contents/MacOS/FaceUnlock"
 cp Resources/Info.plist "$APP/Contents/Info.plist"
+cp Resources/AppIcon.icns "$APP/Contents/Resources/AppIcon.icns"
 
 if [ "$WITH_MODEL" = 1 ]; then
   MODELS="$HOME/Library/Application Support/FaceUnlock/Models"
@@ -72,16 +73,26 @@ echo "✅ Собрано: $APP ($(lipo -archs "$APP/Contents/MacOS/FaceUnlock"))
 
 if [ "$DMG" = 1 ]; then
   VERSION="$(/usr/libexec/PlistBuddy -c 'Print CFBundleShortVersionString' Resources/Info.plist)"
-  STAGE="build/dmg-stage"
   OUT="build/FaceUnlock-$VERSION.dmg"
-  rm -rf "$STAGE" "$OUT"
-  mkdir -p "$STAGE"
-  cp -R "$APP" "$STAGE/"
-  ln -s /Applications "$STAGE/Applications"
-  cp docs/INSTALL.md "$STAGE/Как установить.txt" 2>/dev/null || true
-  hdiutil create -quiet -volname "FaceUnlock $VERSION" -srcfolder "$STAGE" -fs HFS+ -format UDZO -ov "$OUT"
+  rm -f "$OUT"
+  # Красивый DMG через dmgbuild (pip install dmgbuild); путь можно задать в DMGBUILD.
+  DMGBUILD="${DMGBUILD:-$(command -v dmgbuild || true)}"
+  if [ -n "$DMGBUILD" ]; then
+    # Фон в два разрешения склеиваем в один TIFF — Finder сам возьмёт @2x на Retina.
+    BG="build/dmg-background.tiff"
+    tiffutil -cathidpicheck Resources/dmg-background.png Resources/dmg-background@2x.png -out "$BG" 2>/dev/null
+    "$DMGBUILD" -s scripts/dmg_settings.py -D app="$APP" -D bg="$BG" -D icon=Resources/AppIcon.icns \
+      "FaceUnlock $VERSION" "$OUT" >/dev/null
+  else
+    echo "⚠️  dmgbuild не найден — простой DMG без фона (pip install dmgbuild)" >&2
+    STAGE="build/dmg-stage"
+    rm -rf "$STAGE"; mkdir -p "$STAGE"
+    cp -R "$APP" "$STAGE/"
+    ln -s /Applications "$STAGE/Applications"
+    hdiutil create -quiet -volname "FaceUnlock $VERSION" -srcfolder "$STAGE" -fs HFS+ -format UDZO -ov "$OUT"
+    rm -rf "$STAGE"
+  fi
   [ "$IDENTITY" != "-" ] && codesign --force --sign "$IDENTITY" --timestamp=none "$OUT"
-  rm -rf "$STAGE"
   echo "✅ DMG: $OUT ($(du -h "$OUT" | cut -f1))"
 fi
 

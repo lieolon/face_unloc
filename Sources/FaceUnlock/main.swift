@@ -209,6 +209,41 @@ if let i = args.firstIndex(of: "--camera-check") {
     say("готово")
     exit(0)
 }
+// Снимок окна настройки и значка строки меню в PNG (для README и проверки вёрстки):
+//   FaceUnlock --snapshot /tmp/out   → window.png, menubar.png
+if let i = args.firstIndex(of: "--snapshot") {
+    let out = URL(fileURLWithPath: args.index(after: i) < args.endIndex ? args[args.index(after: i)] : ".")
+    try? FileManager.default.createDirectory(at: out, withIntermediateDirectories: true)
+    _ = NSApplication.shared
+    MainActor.assumeIsolated {
+        let agent = UnlockAgent()
+        agent.reloadTemplates()
+        let model = AppModel(agent: agent)
+        let view = NSHostingView(rootView: MainView(app: model))
+        let win = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 700, height: 640), styleMask: [.titled], backing: .buffered, defer: false)
+        win.contentView = view
+        view.layoutSubtreeIfNeeded()
+        RunLoop.main.run(until: Date().addingTimeInterval(1.5))
+        if let rep = view.bitmapImageRepForCachingDisplay(in: view.bounds) {
+            view.cacheDisplay(in: view.bounds, to: rep)
+            try? rep.representation(using: .png, properties: [:])?.write(to: out.appendingPathComponent("window.png"))
+        }
+        for (name, disabled) in [("menubar.png", false), ("menubar-off.png", true)] {
+            let icon = Branding.menuBarImage(disabled: disabled)
+            let size = NSSize(width: 72, height: 72)
+            let big = NSImage(size: size, flipped: false) { r in
+                NSColor.white.setFill(); r.fill()
+                icon.draw(in: r)
+                return true
+            }
+            if let tiff = big.tiffRepresentation, let rep = NSBitmapImageRep(data: tiff) {
+                try? rep.representation(using: .png, properties: [:])?.write(to: out.appendingPathComponent(name))
+            }
+        }
+    }
+    print("ok")
+    exit(0)
+}
 if args.contains("--forget-faces") {
     TemplateRepository.wipe()
     print("ok")
@@ -231,7 +266,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         agent.start()
 
         statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
-        statusItem.button?.image = NSImage(systemSymbolName: "faceid", accessibilityDescription: "FaceUnlock")
+        statusItem.button?.image = Branding.menuBarImage(disabled: !agent.settings.enabled)
         let menu = NSMenu()
         menu.delegate = self
         statusLine.isEnabled = false
@@ -239,6 +274,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         menu.addItem(.separator())
         enableItem.target = self
         menu.addItem(enableItem)
+        let about = NSMenuItem(title: "О программе FaceUnlock", action: #selector(showAbout), keyEquivalent: "")
+        about.target = self
+        menu.addItem(about)
         let open = NSMenuItem(title: "Настройка…", action: #selector(openWindow), keyEquivalent: ",")
         open.target = self
         menu.addItem(open)
@@ -271,13 +309,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             text = "Готово · разблокировок: \(agent.state.totalFaceUnlocks)"
         }
         statusLine.title = text
+        statusItem.button?.image = Branding.menuBarImage(disabled: !agent.settings.enabled)
         enableItem.state = agent.settings.enabled ? .on : .off
     }
+
+    @objc func showAbout() { Branding.showAbout() }
 
     @objc func toggleEnabled() {
         var s = agent.settings
         s.enabled.toggle()
         model.save(s)
+        statusItem.button?.image = Branding.menuBarImage(disabled: !s.enabled)
     }
 
     @objc func openData() {

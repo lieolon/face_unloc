@@ -58,7 +58,17 @@ final class UnlockAgent {
 
     var hasTemplates: Bool { !templates.isEmpty }
     var hasPassword: Bool { SecretStore.exists(.loginPassword) }
-    var modelStatus: String { pipeline.map { "модель: \($0.embedder.identifier)" + ($0.antiSpoof != nil ? " + PAD" : "") } ?? (pipelineError ?? "модель не загружена") }
+    var modelStatus: String {
+        guard let pipeline else { return pipelineError ?? "модель не загружена" }
+        // Идентификатор вида «FaceEmbedder|w600k_r50|автор» — показываем человеку понятное имя.
+        let parts = pipeline.embedder.identifier.split(separator: "|").map(String.init)
+        let version = parts.count > 1 ? parts[1] : parts.first ?? "?"
+        let known = ["w600k_r50": "ArcFace R50 (InsightFace)"]
+        var text = known[version] ?? version
+        text += pipeline.embedder.isBundled ? " · встроенная" : " · своя, из папки Models"
+        if pipeline.antiSpoof != nil { text += " · защита от подделки (PAD)" }
+        return text
+    }
     var templateList: [FaceTemplate] { templates }
     var isModelLoaded: Bool { pipeline != nil }
     var embedderIdentifier: String? { pipeline?.embedder.identifier }

@@ -1,3 +1,5 @@
+<p align="center"><img src="docs/icon.png" width="160" alt="FaceUnlock"></p>
+
 # FaceUnlock
 
 Разблокировка Mac лицом через встроенную камеру, по аналогии с Face ID на iPhone. Работает на
@@ -33,6 +35,9 @@ Apple Silicon с macOS 15 и новее.
    Можно также требовать пароль раз в N часов.
 
 ## Установка
+
+**Графика:** `swift scripts/make_art.swift` перерисовывает иконку (`Resources/AppIcon.icns`, `docs/icon.png`) и фон DMG.
+Для DMG с фоном и раскладкой иконок нужен `dmgbuild` (`pip install dmgbuild`), без него соберётся простой DMG.
 
 **Готовый установщик:** `scripts/build_app.sh --universal --with-model --dmg` собирает
 `build/FaceUnlock-<версия>.dmg` с вложенной моделью. Инструкция для пользователя лежит в
@@ -142,7 +147,7 @@ open -n /Applications/FaceUnlock.app --args --camera-check /tmp/fu-check
 /Applications/FaceUnlock.app/Contents/MacOS/FaceUnlock --status
 ```
 
-Другие флаги: `--reset-lockout`, `--forget-password`, `--forget-faces`, `--compare`, `--embed`, `--camera-check`, `--help`.
+Другие флаги: `--reset-lockout`, `--forget-password`, `--forget-faces`, `--compare`, `--embed`, `--camera-check`, `--snapshot`, `--help`.
 
 ## Данные
 

@@ -67,7 +67,29 @@ struct ReadinessView: View {
 
     var body: some View {
         let _ = app.refreshTick
+        let cameraFound = CameraFeed.selectDevice(allowExternal: app.settings.allowExternalCameras) != nil
+        let checks = [app.agent.isModelLoaded, app.cameraAuthorized, cameraFound, app.accessibilityTrusted, app.agent.hasPassword, app.agent.hasTemplates]
+        let done = checks.filter { $0 }.count
         Form {
+            Section {
+                HStack(spacing: 16) {
+                    Image(nsImage: NSApp.applicationIconImage)
+                        .resizable().frame(width: 64, height: 64)
+                    VStack(alignment: .leading, spacing: 4) {
+                        HStack(alignment: .firstTextBaseline) {
+                            Text("FaceUnlock").font(.title2.bold())
+                            Text(Branding.version).font(.caption).foregroundStyle(.secondary)
+                        }
+                        Text(done == checks.count
+                             ? "Всё готово. Заблокируйте Mac (⌃⌘Q), отойдите и вернитесь — или просто нажмите любую клавишу."
+                             : "Осталось шагов: \(checks.count - done) из \(checks.count)")
+                            .foregroundStyle(done == checks.count ? .green : .secondary)
+                        ProgressView(value: Double(done), total: Double(checks.count))
+                            .tint(done == checks.count ? .green : .accentColor)
+                    }
+                }
+                .padding(.vertical, 4)
+            }
             Section("Что нужно для работы") {
                 CheckRow(ok: app.agent.isModelLoaded, title: "Модель распознавания", detail: app.agent.modelStatus,
                          action: ("Открыть папку", app.openModelsFolder))
