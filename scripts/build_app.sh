@@ -1,15 +1,33 @@
 #!/usr/bin/env bash
 # Собирает FaceUnlock.app в build/ и подписывает.
-#   CODESIGN_IDENTITY="Apple Development: …" scripts/build_app.sh   — явная identity
-#   scripts/build_app.sh --install                                  — ещё и скопировать в /Applications
-# Без CODESIGN_IDENTITY берётся первая "Apple Development" identity, иначе ad-hoc (не рекомендуется:
-# после каждой пересборки macOS заново спросит доступ к Keychain/камере/Универсальному доступу).
+#   scripts/build_app.sh                 — собрать (arm64)
+#   scripts/build_app.sh --universal     — arm64 + x86_64
+#   scripts/build_app.sh --with-model    — вложить модели из ~/Library/Application Support/FaceUnlock/Models
+#   scripts/build_app.sh --dmg           — ещё и собрать build/FaceUnlock-<версия>.dmg
+#   scripts/build_app.sh --install       — скопировать в /Applications и запустить
+# Флаги можно сочетать. CODESIGN_IDENTITY="…" — явная identity; иначе первая "Developer ID Application",
+# затем "Apple Development", иначе ad-hoc (после каждой пересборки macOS заново спросит доступы).
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
-swift build -c release --arch arm64
-BIN=".build/arm64-apple-macosx/release/FaceUnlock"
-[ -f "$BIN" ] || BIN="$(swift build -c release --arch arm64 --show-bin-path)/FaceUnlock"
+UNIVERSAL=0 WITH_MODEL=0 DMG=0 INSTALL=0
+for a in "$@"; do
+  case "$a" in
+    --universal) UNIVERSAL=1 ;;
+    --with-model) WITH_MODEL=1 ;;
+    --dmg) DMG=1 ;;
+    --install) INSTALL=1 ;;
+    *) echo "неизвестный флаг: $a" >&2; exit 1 ;;
+  esac
+done
+
+if [ "$UNIVERSAL" = 1 ]; then
+  swift build -c release --arch arm64 --arch x86_64
+  BIN="$(swift build -c release --arch arm64 --arch x86_64 --show-bin-path)/FaceUnlock"
+else
+  swift build -c release --arch arm64
+  BIN="$(swift build -c release --arch arm64 --show-bin-path)/FaceUnlock"
+fi
 
 APP="build/FaceUnlock.app"
 rm -rf "$APP"
@@ -17,7 +35,27 @@ mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
 cp "$BIN" "$APP/Contents/MacOS/FaceUnlock"
 cp Resources/Info.plist "$APP/Contents/Info.plist"
 
+if [ "$WITH_MODEL" = 1 ]; then
+  MODELS="$HOME/Library/Application Support/FaceUnlock/Models"
+  found=0
+  for name in FaceEmbedder AntiSpoof; do
+    for ext in mlpackage mlmodel; do
+      src="$MODELS/$name.$ext"
+      if [ -e "$src" ]; then
+        xcrun coremlcompiler compile "$src" "$APP/Contents/Resources/" >/dev/null
+        echo "📦 Модель вложена: $name"
+        [ "$name" = FaceEmbedder ] && found=1
+        break
+      fi
+    done
+  done
+  [ "$found" = 1 ] || { echo "❌ Нет $MODELS/FaceEmbedder.mlpackage — запустите Tools/convert_model.py" >&2; exit 1; }
+fi
+
 IDENTITY="${CODESIGN_IDENTITY:-}"
+if [ -z "$IDENTITY" ]; then
+  IDENTITY="$(security find-identity -v -p codesigning | awk -F'"' '/Developer ID Application/ {print $2; exit}')"
+fi
 if [ -z "$IDENTITY" ]; then
   IDENTITY="$(security find-identity -v -p codesigning | awk -F'"' '/Apple Development/ {print $2; exit}')"
 fi
@@ -29,10 +67,25 @@ codesign --force --options runtime --timestamp=none \
   --entitlements Resources/FaceUnlock.entitlements \
   --identifier com.lielon.FaceUnlock \
   --sign "$IDENTITY" "$APP"
-codesign --verify --strict --verbose=1 "$APP"
-echo "✅ Собрано: $APP"
+codesign --verify --deep --strict --verbose=1 "$APP"
+echo "✅ Собрано: $APP ($(lipo -archs "$APP/Contents/MacOS/FaceUnlock"))"
 
-if [ "${1:-}" = "--install" ]; then
+if [ "$DMG" = 1 ]; then
+  VERSION="$(/usr/libexec/PlistBuddy -c 'Print CFBundleShortVersionString' Resources/Info.plist)"
+  STAGE="build/dmg-stage"
+  OUT="build/FaceUnlock-$VERSION.dmg"
+  rm -rf "$STAGE" "$OUT"
+  mkdir -p "$STAGE"
+  cp -R "$APP" "$STAGE/"
+  ln -s /Applications "$STAGE/Applications"
+  cp docs/INSTALL.md "$STAGE/Как установить.txt" 2>/dev/null || true
+  hdiutil create -quiet -volname "FaceUnlock $VERSION" -srcfolder "$STAGE" -fs HFS+ -format UDZO -ov "$OUT"
+  [ "$IDENTITY" != "-" ] && codesign --force --sign "$IDENTITY" --timestamp=none "$OUT"
+  rm -rf "$STAGE"
+  echo "✅ DMG: $OUT ($(du -h "$OUT" | cut -f1))"
+fi
+
+if [ "$INSTALL" = 1 ]; then
   pkill -x FaceUnlock 2>/dev/null || true
   rm -rf /Applications/FaceUnlock.app
   cp -R "$APP" /Applications/

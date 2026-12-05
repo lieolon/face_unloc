@@ -40,7 +40,8 @@ final class CoreMLImageModel {
     }
 
     /// Ищет модель в `Models/` каталога поддержки: сначала скомпилированную `.mlmodelc`,
-    /// иначе компилирует `.mlpackage`/`.mlmodel` и кэширует результат рядом.
+    /// иначе компилирует `.mlpackage`/`.mlmodel` и кэширует результат рядом; если там пусто —
+    /// берёт модель из ресурсов приложения.
     static func locate(baseName: String) throws -> URL {
         let dir = FaceUnlockPaths.modelsDirectory
         let fm = FileManager.default
@@ -55,8 +56,11 @@ final class CoreMLImageModel {
                 try fm.moveItem(at: tmp, to: compiled)
             }
         }
-        guard fm.fileExists(atPath: compiled.path) else { throw ModelError.notFound(compiled.path) }
-        return compiled
+        if fm.fileExists(atPath: compiled.path) { return compiled }
+        // Модель, вложенная в приложение при сборке (scripts/build_app.sh --with-model).
+        // Пользовательская модель в Models/ имеет приоритет.
+        if let bundled = Bundle.main.url(forResource: baseName, withExtension: "mlmodelc") { return bundled }
+        throw ModelError.notFound(compiled.path)
     }
 
     init(url: URL) throws {
@@ -126,8 +130,13 @@ final class CoreMLImageModel {
         }
         func index(_ p: Int, _ c: Int) -> Int { channelsFirst ? c * plane + p : p * channels + c }
         if arr.dataType == .float16 {
+            #if arch(arm64)
             let ptr = arr.dataPointer.bindMemory(to: Float16.self, capacity: plane * channels)
             for p in 0..<plane { for c in 0..<channels { ptr[index(p, c)] = Float16(value(p, c)) } }
+            #else
+            // На Intel нет Float16 в Swift — медленнее, через NSNumber.
+            for p in 0..<plane { for c in 0..<channels { arr[index(p, c)] = NSNumber(value: value(p, c)) } }
+            #endif
         } else {
             let ptr = arr.dataPointer.bindMemory(to: Float.self, capacity: plane * channels)
             for p in 0..<plane { for c in 0..<channels { ptr[index(p, c)] = value(p, c) } }
@@ -154,9 +163,11 @@ final class CoreMLImageModel {
         case .float32 where Self.isContiguous(arr):
             let p = arr.dataPointer.bindMemory(to: Float.self, capacity: n)
             for i in 0..<n { out[i] = p[i] }
+        #if arch(arm64)
         case .float16 where Self.isContiguous(arr):
             let p = arr.dataPointer.bindMemory(to: Float16.self, capacity: n)
             for i in 0..<n { out[i] = Float(p[i]) }
+        #endif
         case .double where Self.isContiguous(arr):
             let p = arr.dataPointer.bindMemory(to: Double.self, capacity: n)
             for i in 0..<n { out[i] = Float(p[i]) }
