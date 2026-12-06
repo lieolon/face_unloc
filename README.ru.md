@@ -29,6 +29,23 @@
    Конфиденциальность и безопасность» и нажмите «Всё равно открыть».
 3. Пройдите шаги на вкладке «Готовность», добавьте лицо и проверьте его на вкладке «Тест».
 
+Или через [Homebrew](https://brew.sh):
+
+```bash
+brew tap lieolon/tap
+```
+
+```bash
+brew trust lieolon/tap
+```
+
+```bash
+brew install --cask lieolon/tap/faceunlock
+```
+
+`brew trust` нужен в Homebrew 7 и новее для любого стороннего каталога. Обновление:
+`brew upgrade --cask faceunlock`. Шаг «Всё равно открыть» при первом запуске остаётся.
+
 Интерфейс на русском и английском: язык берётся из системы, его можно сменить на вкладке «Настройки».
 
 Подробно — в [docs/INSTALL.ru.md](docs/INSTALL.ru.md). Нужен Mac на Apple Silicon с macOS 15 или новее и

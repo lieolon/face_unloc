@@ -1,5 +1,10 @@
 # Changelog / Изменения
 
+## Unreleased / Не выпущено
+
+- Homebrew: `brew install --cask lieolon/tap/faceunlock` ([lieolon/homebrew-tap](https://github.com/lieolon/homebrew-tap)).
+  Установка через Homebrew из своего каталога.
+
 ## 0.3.0 — 2026-12-06
 
 - English interface. The language follows the system and can be switched on the Settings tab.

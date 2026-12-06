@@ -9,6 +9,9 @@ Settings tab.
 
 1. Drag FaceUnlock to the Applications folder.
 
+   With Homebrew instead: `brew tap lieolon/tap`, `brew trust lieolon/tap`,
+   `brew install --cask lieolon/tap/faceunlock`.
+
 2. First launch. The app is signed with a developer certificate but not notarized by Apple, so macOS
    blocks it the first time. This is expected. You can allow it in one of two ways.
 

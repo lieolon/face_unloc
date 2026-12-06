@@ -29,6 +29,23 @@
    and click "Open Anyway".
 3. Complete the steps on the Readiness tab, add your face and check it on the Test tab.
 
+Or install with [Homebrew](https://brew.sh):
+
+```bash
+brew tap lieolon/tap
+```
+
+```bash
+brew trust lieolon/tap
+```
+
+```bash
+brew install --cask lieolon/tap/faceunlock
+```
+
+Homebrew 7+ requires `brew trust` for any non-official tap. Updates: `brew upgrade --cask faceunlock`.
+The "Open Anyway" step on first launch still applies.
+
 The interface is available in English and Russian: it follows the system language and can be changed
 on the Settings tab.
 

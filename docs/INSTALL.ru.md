@@ -7,6 +7,9 @@ FaceUnlock: установка
 
 1. Перетащите FaceUnlock в папку «Программы» (Applications).
 
+   Или через Homebrew: `brew tap lieolon/tap`, `brew trust lieolon/tap`,
+   `brew install --cask lieolon/tap/faceunlock`.
+
 2. Первый запуск. Приложение подписано сертификатом разработчика, но не нотаризовано Apple,
    поэтому macOS при первом открытии его заблокирует. Это нормально. Разблокировать можно одним из
    двух способов.
