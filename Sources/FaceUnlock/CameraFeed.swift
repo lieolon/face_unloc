@@ -12,9 +12,9 @@ final class CameraFeed: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate {
         case configurationFailed(String)
         var description: String {
             switch self {
-            case .notAuthorized: return "нет доступа к камере"
-            case .noSuitableCamera: return "не найдена подходящая камера (для USB/iPhone включите «Разрешить внешние камеры»)"
-            case .configurationFailed(let s): return "ошибка камеры: \(s)"
+            case .notAuthorized: return L("нет доступа к камере", "no camera access")
+            case .noSuitableCamera: return L("не найдена подходящая камера (для USB/iPhone включите «Разрешить внешние камеры»)", "no suitable camera found (for USB/iPhone turn on “Allow external cameras”)")
+            case .configurationFailed(let s): return L("ошибка камеры: \(s)", "camera error: \(s)")
             }
         }
     }

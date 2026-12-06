@@ -1,50 +1,52 @@
-FaceUnlock: установка
-=====================
+FaceUnlock: installation
+========================
 
-Нужен Mac с камерой и macOS 15 или новее. Модель распознавания уже вложена в приложение.
+**English** · [Русский](INSTALL.ru.md)
 
-1. Перетащите FaceUnlock в папку «Программы» (Applications).
+You need a Mac with a camera and macOS 15 or later. The recognition model is already bundled in the
+app. The interface follows your system language (English or Russian); you can change it on the
+Settings tab.
 
-2. Первый запуск. Приложение подписано сертификатом разработчика, но не нотаризовано Apple,
-   поэтому macOS при первом открытии его заблокирует. Это нормально. Разблокировать можно одним из
-   двух способов.
+1. Drag FaceUnlock to the Applications folder.
 
-   Способ А. Откройте FaceUnlock и закройте предупреждение. Затем откройте «Системные настройки» →
-   «Конфиденциальность и безопасность», прокрутите вниз, нажмите «Всё равно открыть» и введите
-   пароль.
+2. First launch. The app is signed with a developer certificate but not notarized by Apple, so macOS
+   blocks it the first time. This is expected. You can allow it in one of two ways.
 
-   Способ Б. Выполните в Терминале:
+   Option A. Open FaceUnlock and dismiss the warning. Then open System Settings → Privacy & Security,
+   scroll down, click "Open Anyway" and enter your password.
+
+   Option B. Run in Terminal:
 
        xattr -dr com.apple.quarantine /Applications/FaceUnlock.app
 
-   Затем откройте приложение как обычно.
+   Then open the app as usual.
 
-3. Значок лица появится в строке меню, и откроется окно «Настройка». Пройдите все пункты на вкладке
-   «Готовность»:
-   - Камера → «Разрешить».
-   - Универсальный доступ → «Разрешить». Откроются системные настройки, там включите FaceUnlock.
-     Если FaceUnlock там уже был со старой сборки, удалите его кнопкой «−» и добавьте заново.
-     Если переключатель включён, а пункт в FaceUnlock всё ещё оранжевый, нажмите
-     «Перезапустить FaceUnlock»: macOS часто применяет это разрешение только после перезапуска.
-   - Пароль входа в macOS. Перед сохранением приложение проверяет, что пароль верный.
-   - «Запускать при входе в систему».
+3. A face icon appears in the menu bar and the Settings window opens. Complete everything on the
+   Readiness tab:
+   - Camera access → "Allow".
+   - Accessibility → "Allow". System Settings opens; turn FaceUnlock on there.
+     If FaceUnlock was already listed from an older build, remove it with "−" and add it again.
+     If the switch is on but the item in FaceUnlock is still orange, click "Restart FaceUnlock":
+     macOS often applies this permission only after a restart.
+   - macOS login password. The app checks that the password is correct before saving it.
+   - "Launch at login".
 
-4. Вкладка «Лица» → «Добавить лицо». Смотрите в камеру и медленно поворачивайте голову так, как
-   подсказывает приложение. Второе лицо (например, в очках) можно добавить отдельно.
+4. Faces tab → "Add face". Look at the camera and slowly turn your head as the app prompts. You can
+   add a second look (for example, with glasses) separately.
 
-5. Вкладка «Тест» → «Запустить тест». Посмотрите, какое сходство показывает ваше лицо, и
-   отвернитесь или покажите фото другого человека, чтобы увидеть сходство чужого лица. Если ваше
-   лицо стабильно выше порога (по умолчанию 0,52), всё готово. Порог меняется на вкладке «Настройки».
+5. Test tab → "Start test". See what similarity your face gets, then turn away or show a photo of
+   someone else to see how another face scores. If your face stays above the threshold (0.52 by
+   default), you're all set. The threshold is on the Settings tab.
 
-6. Заблокируйте Mac (Ctrl+Cmd+Q). Чтобы проверить разблокировку, отойдите на пару секунд и
-   вернитесь, нажмите любую клавишу или закройте и откройте крышку.
+6. Lock your Mac (Ctrl+Cmd+Q). To test unlocking, step away for a couple of seconds and come back,
+   press any key, or close and reopen the lid.
 
-Если что-то не работает:
+If something doesn't work:
 
     /Applications/FaceUnlock.app/Contents/MacOS/FaceUnlock --status
 
-Журнал событий лежит в ~/Library/Application Support/FaceUnlock/events.jsonl.
-Сброс блокировки после ошибок: FaceUnlock --reset-lockout.
+The event log is in ~/Library/Application Support/FaceUnlock/events.jsonl.
+Clear the lockout after failed attempts: FaceUnlock --reset-lockout.
 
-Важно: это удобство, а не защита уровня Touch ID. Камера не видит глубину, поэтому хорошее видео
-лица теоретически может её обмануть. После перезагрузки первый вход всегда по паролю.
+Important: this is a convenience, not Touch ID-level protection. The camera can't see depth, so a good
+video of your face could in theory fool it. After a restart the first login always uses the password.

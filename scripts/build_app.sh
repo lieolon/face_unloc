@@ -35,6 +35,8 @@ mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
 cp "$BIN" "$APP/Contents/MacOS/FaceUnlock"
 cp Resources/Info.plist "$APP/Contents/Info.plist"
 cp Resources/AppIcon.icns "$APP/Contents/Resources/AppIcon.icns"
+# Локализации (en, ru): описание доступа к камере в системном запросе.
+cp -R Resources/en.lproj Resources/ru.lproj "$APP/Contents/Resources/"
 
 if [ "$WITH_MODEL" = 1 ]; then
   MODELS="$HOME/Library/Application Support/FaceUnlock/Models"

@@ -88,7 +88,7 @@ final class AppModel: ObservableObject {
     /// Пароль проверяется через OpenDirectory до сохранения — иначе агент будет вводить неверный пароль.
     func storePassword(_ pw: String, confirm: String) -> PasswordResult {
         guard pw == confirm else { return .mismatch }
-        guard !pw.isEmpty, KeystrokePlan.utf16Chunks(fromUTF8: Data(pw.utf8)) != nil else { return .error("пустой пароль или управляющие символы") }
+        guard !pw.isEmpty, KeystrokePlan.utf16Chunks(fromUTF8: Data(pw.utf8)) != nil else { return .error(L("пустой пароль или управляющие символы", "empty password or control characters")) }
         do {
             let node = try ODNode(session: ODSession.default(), type: ODNodeType(kODNodeTypeAuthentication))
             let record = try node.record(withRecordType: kODRecordTypeUsers, name: NSUserName(), attributes: nil)
@@ -167,18 +167,18 @@ final class EnrollmentModel: ObservableObject {
     enum Bucket: String, CaseIterable { case center, left, right, up, down
         var title: String {
             switch self {
-            case .center: return "прямо"
-            case .left: return "влево"
-            case .right: return "вправо"
-            case .up: return "вверх"
-            case .down: return "вниз"
+            case .center: return L("прямо", "straight")
+            case .left: return L("влево", "left")
+            case .right: return L("вправо", "right")
+            case .up: return L("вверх", "up")
+            case .down: return L("вниз", "down")
             }
         }
     }
 
     static let perBucket = 5
     @Published var counts: [Bucket: Int] = [:]
-    @Published var hint = "Смотрите в камеру"
+    @Published var hint = L("Смотрите в камеру", "Look at the camera")
     @Published var error: String?
     @Published var finished = false
     @Published var running = false
@@ -199,7 +199,7 @@ final class EnrollmentModel: ObservableObject {
     func start(app: AppModel, name: String) {
         self.app = app
         self.name = name
-        guard app.cameraAuthorized else { error = "Нет доступа к камере"; return }
+        guard app.cameraAuthorized else { error = L("Нет доступа к камере", "No camera access"); return }
         do { pipeline = try app.agent.makePipeline() } catch { self.error = "\(error)"; return }
         counts = [:]; embeddings = []; finished = false; error = nil; running = true
         let pipeline = pipeline!
@@ -230,20 +230,20 @@ final class EnrollmentModel: ObservableObject {
     private func consume(_ r: FrameReport, at t: CFTimeInterval) {
         guard running else { return }
         switch r.status {
-        case .noFace: hint = "Лицо не найдено"; return
+        case .noFace: hint = L("Лицо не найдено", "No face found"); return
         case .rejected(let why):
-            hint = why == "too-small" ? "Подвиньтесь ближе" : why == "pose" ? "Слишком сильный поворот" : "Держите лицо в кадре"
+            hint = why == "too-small" ? L("Подвиньтесь ближе", "Move closer") : why == "pose" ? L("Слишком сильный поворот", "Head turned too far") : L("Держите лицо в кадре", "Keep your face in the frame")
             return
         case .analyzed: break
         }
-        guard r.faceCount == 1 else { hint = "В кадре должен быть один человек"; return }
+        guard r.faceCount == 1 else { hint = L("В кадре должен быть один человек", "Only one person should be in the frame"); return }
         guard let s = r.sample, let e = r.embedding else { return }
         guard let b = bucket(for: s) else { hint = nextHint(); return }
         guard (counts[b] ?? 0) < Self.perBucket, t - lastAccepted > 0.15 else { hint = nextHint(); return }
         // Отбрасываем кадр, если он «чужой» относительно уже собранных (кто-то прошёл мимо).
         if embeddings.count >= 3 {
             let center = VectorMath.l2Normalized(VectorMath.mean(embeddings))
-            if VectorMath.cosine(center, e) < 0.4 { hint = "Кадр не похож на предыдущие — держите лицо в кадре"; return }
+            if VectorMath.cosine(center, e) < 0.4 { hint = L("Кадр не похож на предыдущие — держите лицо в кадре", "This frame doesn't match the previous ones — keep your face in the frame"); return }
         }
         lastAccepted = t
         embeddings.append(e)
@@ -254,21 +254,21 @@ final class EnrollmentModel: ObservableObject {
 
     private func nextHint() -> String {
         for b in Bucket.allCases where (counts[b] ?? 0) < Self.perBucket {
-            return "Медленно поверните голову \(b.title)"
+            return L("Медленно поверните голову \(b.title)", "Slowly turn your head \(b.title)")
         }
-        return "Готово"
+        return L("Готово", "Done")
     }
 
     func finish() {
         guard let app, let pipeline else { return }
         stop()
         let curated = EnrollmentCurator.curate(embeddings)
-        guard curated.count >= 8 else { error = "Слишком мало качественных кадров, попробуйте ещё раз"; return }
+        guard curated.count >= 8 else { error = L("Слишком мало качественных кадров, попробуйте ещё раз", "Too few good frames, please try again"); return }
         do {
             try app.addFace(name: name, embeddings: curated, modelIdentifier: pipeline.embedder.identifier)
             finished = true
         } catch {
-            self.error = "Не удалось сохранить: \(error)"
+            self.error = L("Не удалось сохранить: \(error)", "Couldn't save: \(error)")
         }
     }
 }
@@ -288,7 +288,7 @@ final class RecognitionTestModel: ObservableObject {
     private var names: [UUID: String] = [:]
 
     func start(app: AppModel) {
-        guard app.cameraAuthorized else { error = "Нет доступа к камере"; return }
+        guard app.cameraAuthorized else { error = L("Нет доступа к камере", "No camera access"); return }
         do { pipeline = try app.agent.makePipeline() } catch { self.error = "\(error)"; return }
         engine = AuthEngine(config: .init(settings: app.settings))
         names = Dictionary(uniqueKeysWithValues: app.agent.templateList.map { ($0.id, $0.name) })
@@ -306,27 +306,27 @@ final class RecognitionTestModel: ObservableObject {
         guard running, var engine else { return }
         var parts: [String] = []
         switch r.status {
-        case .noFace: parts.append("лица нет")
-        case .rejected(let why): parts.append("кадр отклонён: \(why)")
+        case .noFace: parts.append(L("лица нет", "no face"))
+        case .rejected(let why): parts.append(L("кадр отклонён: \(why)", "frame rejected: \(why)"))
         case .analyzed:
             let scores = r.scores.sorted { $0.value > $1.value }.map { "\(names[$0.key] ?? "?")=\(String(format: "%.3f", $0.value))" }
-            parts.append(scores.isEmpty ? "нет шаблонов" : scores.joined(separator: " "))
+            parts.append(scores.isEmpty ? L("нет шаблонов", "no templates") : scores.joined(separator: " "))
             if let s = r.sample { parts.append(String(format: "yaw %.0f° pitch %.0f°", s.yawDegrees, s.pitchDegrees)) }
-            if let o = r.eyeOpenness { parts.append(String(format: "глаза %.2f", o)) }
-            parts.append("моргания \(r.blinkCount)")
-            parts.append(r.liveness.motionObserved ? "движение ✓" : "движение …")
-            if r.liveness.frozenReplaySuspected { parts.append("СТОП-КАДР") }
+            if let o = r.eyeOpenness { parts.append(String(format: L("глаза %.2f", "eyes %.2f"), o)) }
+            parts.append(L("моргания \(r.blinkCount)", "blinks \(r.blinkCount)"))
+            parts.append(r.liveness.motionObserved ? L("движение ✓", "motion ✓") : L("движение …", "motion …"))
+            if r.liveness.frozenReplaySuspected { parts.append(L("СТОП-КАДР", "FROZEN FRAME")) }
             if let p = r.padLiveScore { parts.append(String(format: "PAD %.2f", p)) }
             let d = engine.process(FrameEvidence(scores: r.scores, padLiveScore: r.padLiveScore, liveness: r.liveness, timestamp: t))
             switch d {
-            case .pending(let why): status = "ожидание: \(why)"
-            case .unlock(let id, let score): status = "✅ РАЗБЛОКИРОВАЛ БЫ: \(names[id] ?? "?") (\(String(format: "%.3f", score)))"
-            case .noMatch(let best): status = "❌ не совпало (лучшее \(String(format: "%.3f", best)))"
-            case .spoofSuspected(let why): status = "⚠️ подозрение на подделку: \(why)"
+            case .pending(let why): status = L("ожидание: \(why)", "waiting: \(why)")
+            case .unlock(let id, let score): status = L("✅ РАЗБЛОКИРОВАЛ БЫ: \(names[id] ?? "?") (\(String(format: "%.3f", score)))", "✅ WOULD UNLOCK: \(names[id] ?? "?") (\(String(format: "%.3f", score)))")
+            case .noMatch(let best): status = L("❌ не совпало (лучшее \(String(format: "%.3f", best)))", "❌ no match (best \(String(format: "%.3f", best)))")
+            case .spoofSuspected(let why): status = L("⚠️ подозрение на подделку: \(why)", "⚠️ spoof suspected: \(why)")
             }
             self.engine = engine
         }
-        parts.append(String(format: "%.0f мс", r.elapsedMs))
+        parts.append(String(format: L("%.0f мс", "%.0f ms"), r.elapsedMs))
         lines.insert(parts.joined(separator: " · "), at: 0)
         if lines.count > 14 { lines.removeLast(lines.count - 14) }
     }

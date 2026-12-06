@@ -1,14 +1,14 @@
-name: Идея
-description: Предложить улучшение
+name: Idea / Идея
+description: Suggest an improvement / Предложить улучшение
 labels: [enhancement]
 body:
   - type: textarea
     id: idea
     attributes:
-      label: Что хотелось бы
+      label: What you would like / Что хотелось бы
     validations:
       required: true
   - type: textarea
     id: why
     attributes:
-      label: Зачем это нужно
+      label: Why it matters / Зачем это нужно

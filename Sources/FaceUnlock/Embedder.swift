@@ -14,9 +14,9 @@ final class CoreMLImageModel {
         case noOutput
         var description: String {
             switch self {
-            case .notFound(let s): return "модель не найдена: \(s)"
-            case .unsupportedInput(let s): return "неподдерживаемый вход модели: \(s)"
-            case .noOutput: return "модель не вернула тензор"
+            case .notFound(let s): return L("модель не найдена: \(s)", "model not found: \(s)")
+            case .unsupportedInput(let s): return L("неподдерживаемый вход модели: \(s)", "unsupported model input: \(s)")
+            case .noOutput: return L("модель не вернула тензор", "model returned no tensor")
             }
         }
     }
@@ -74,7 +74,7 @@ final class CoreMLImageModel {
             .compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: "|")
 
         guard let (name, d) = desc.inputDescriptionsByName.first(where: { $0.value.type == .image || $0.value.type == .multiArray }) else {
-            throw ModelError.unsupportedInput("нет входа image/multiArray")
+            throw ModelError.unsupportedInput(L("нет входа image/multiArray", "no image/multiArray input"))
         }
         inputName = name
         if d.type == .image, let c = d.imageConstraint {

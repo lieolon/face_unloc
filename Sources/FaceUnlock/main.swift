@@ -16,14 +16,21 @@ func printJSON(_ obj: Any) {
 }
 
 if args.contains("--help") || args.contains("-h") {
-    print("""
+    print(L("""
     FaceUnlock — разблокировка Mac лицом.
       (без аргументов)   запустить агент в строке меню
       --status           статус в JSON (без секретов)
       --reset-lockout    сбросить блокировку после неудачных попыток
       --forget-password  удалить сохранённый пароль из Keychain
       --forget-faces     удалить все шаблоны лиц и ключ шифрования
-    """)
+    """, """
+    FaceUnlock — unlock your Mac with your face.
+      (no arguments)     run the menu bar agent
+      --status           status as JSON (no secrets)
+      --reset-lockout    clear the lockout after failed attempts
+      --forget-password  delete the saved password from Keychain
+      --forget-faces     delete all face templates and the encryption key
+    """))
     exit(0)
 }
 if args.contains("--status") {
@@ -59,7 +66,7 @@ if let flag = ["--embed", "--compare"].first(where: args.contains) {
                       kCGImageSourceCreateThumbnailFromImageAlways: true,
                       kCGImageSourceCreateThumbnailWithTransform: true,
                       kCGImageSourceThumbnailMaxPixelSize: 1600,
-                  ] as CFDictionary) else { print("\(p): не читается"); continue }
+                  ] as CFDictionary) else { print(L("\(p): не читается", "\(p): can't read")); continue }
             let face: AlignedFace
             if flag == "--embed" {
                 let n = 112
@@ -84,15 +91,15 @@ if let flag = ["--embed", "--compare"].first(where: args.contains) {
                 switch analyzer.analyze(pb, maxPoseDegrees: 45, minFaceWidth: 40) {
                 case .face(let s):
                     face = s.aligned
-                    print("\(p): лицо, yaw \(Int(s.yawDegrees))° residual \(String(format: "%.1f", s.alignmentResidual))")
+                    print(L("\(p): лицо", "\(p): face") + ", yaw \(Int(s.yawDegrees))° residual \(String(format: "%.1f", s.alignmentResidual))")
                     if let dir = ProcessInfo.processInfo.environment["FACEUNLOCK_DUMP_DIR"],
                        let dest = CGImageDestinationCreateWithURL(URL(fileURLWithPath: dir).appendingPathComponent(URL(fileURLWithPath: p).lastPathComponent + ".aligned.png") as CFURL, "public.png" as CFString, 1, nil) {
                         CGImageDestinationAddImage(dest, s.aligned.image, nil); CGImageDestinationFinalize(dest)
                     }
                 case .rejected(let why, _):
-                    print("\(p): кадр отклонён (\(why))"); continue
+                    print(L("\(p): кадр отклонён (\(why))", "\(p): frame rejected (\(why))")); continue
                 case .noFace:
-                    print("\(p): лицо не найдено"); continue
+                    print(L("\(p): лицо не найдено", "\(p): no face found")); continue
                 }
             }
             let e = try embedder.embed(face)
@@ -103,7 +110,7 @@ if let flag = ["--embed", "--compare"].first(where: args.contains) {
             print(String(format: "%.3f  %@ ↔ %@", VectorMath.cosine(vecs[i].1, vecs[j].1), (vecs[i].0 as NSString).lastPathComponent, (vecs[j].0 as NSString).lastPathComponent))
         } }
     } catch {
-        print("ошибка: \(error)")
+        print(L("ошибка: \(error)", "error: \(error)"))
         exit(1)
     }
     exit(0)
@@ -123,10 +130,10 @@ if let i = args.firstIndex(of: "--camera-check") {
     let sem = DispatchSemaphore(value: 0)
     AVCaptureDevice.requestAccess(for: .video) { _ in sem.signal() }
     sem.wait()
-    guard CameraFeed.authorization == .authorized else { say("камера: нет доступа"); exit(2) }
-    guard let pipeline = try? RecognitionPipeline(settings: settings, templates: []) else { say("модель не загрузилась"); exit(3) }
-    say("модель: \(pipeline.embedder.identifier)")
-    say("камера: \(CameraFeed.selectDevice(allowExternal: settings.allowExternalCameras)?.localizedName ?? "нет")")
+    guard CameraFeed.authorization == .authorized else { say(L("камера: нет доступа", "camera: no access")); exit(2) }
+    guard let pipeline = try? RecognitionPipeline(settings: settings, templates: []) else { say(L("модель не загрузилась", "model failed to load")); exit(3) }
+    say(L("модель: \(pipeline.embedder.identifier)", "model: \(pipeline.embedder.identifier)"))
+    say(L("камера: ", "camera: ") + (CameraFeed.selectDevice(allowExternal: settings.allowExternalCameras)?.localizedName ?? L("нет", "none")))
 
     let feed = CameraFeed()
     feed.maxFPS = 10
@@ -169,9 +176,9 @@ if let i = args.firstIndex(of: "--camera-check") {
             }
         }
     }
-    feed.start(allowExternal: settings.allowExternalCameras) { err in if let err { say("ошибка камеры: \(err)"); exit(4) } }
+    feed.start(allowExternal: settings.allowExternalCameras) { err in if let err { say(L("ошибка камеры: \(err)", "camera error: \(err)")); exit(4) } }
 
-    say("Фаза 1: регистрация 12 с — смотрите в камеру, медленно поворачивайте голову")
+    say(L("Фаза 1: регистрация 12 с — смотрите в камеру, медленно поворачивайте голову", "Phase 1: 12 s enrollment — look at the camera and slowly turn your head"))
     Thread.sleep(forTimeInterval: 12)
     lock.lock()
     let curated = EnrollmentCurator.curate(enrollEmb)
@@ -182,35 +189,35 @@ if let i = args.firstIndex(of: "--camera-check") {
     phase = 1; dumped = 0; start = CACurrentMediaTime()
     pipeline.resetLiveness()
     lock.unlock()
-    say("  кадров с лицом: \(enrollEmb.count), в шаблоне: \(curated.count)")
+    say(L("  кадров с лицом: \(enrollEmb.count), в шаблоне: \(curated.count)", "  frames with a face: \(enrollEmb.count), in template: \(curated.count)"))
     if !intra.isEmpty {
         let sorted = intra.sorted()
-        say(String(format: "  сходство кадров регистрации между собой: min %.3f, медиана %.3f", sorted.first!, sorted[sorted.count / 2]))
+        say(String(format: L("  сходство кадров регистрации между собой: min %.3f, медиана %.3f", "  similarity between enrollment frames: min %.3f, median %.3f"), sorted.first!, sorted[sorted.count / 2]))
     }
 
-    say("Фаза 2: проверка 12 с — смотрите в камеру как обычно")
+    say(L("Фаза 2: проверка 12 с — смотрите в камеру как обычно", "Phase 2: 12 s check — look at the camera as usual"))
     Thread.sleep(forTimeInterval: 12)
     feed.stop()
     lock.lock()
     if !scores.isEmpty {
         let s = scores.sorted()
-        say(String(format: "  сходство с шаблоном: min %.3f, медиана %.3f, max %.3f (кадров %d, порог %.2f)",
+        say(String(format: L("  сходство с шаблоном: min %.3f, медиана %.3f, max %.3f (кадров %d, порог %.2f)", "  similarity to template: min %.3f, median %.3f, max %.3f (frames %d, threshold %.2f)"),
                    s.first!, s[s.count / 2], s.last!, s.count, settings.matchThreshold))
     }
     // Контроль «чужого»: случайные векторы и зеркальные/шумовые кропы дают низкое сходство.
     if let tpl = template {
         var rng = SystemRandomNumberGenerator()
         let rnd = (0..<200).map { _ in tpl.similarity(to: VectorMath.l2Normalized((0..<512).map { _ in Float.random(in: -1...1, using: &rng) })) }
-        say(String(format: "  контроль (случайные векторы): max %.3f", rnd.max() ?? 0))
+        say(String(format: L("  контроль (случайные векторы): max %.3f", "  control (random vectors): max %.3f"), rnd.max() ?? 0))
     }
-    say("  решения: " + (decisions.isEmpty ? "нет" : decisions.prefix(8).joined(separator: "; ")))
-    say("  статистика: " + stats.sorted { $0.key < $1.key }.map { "\($0.key)=\($0.value)" }.joined(separator: " "))
+    say(L("  решения: ", "  decisions: ") + (decisions.isEmpty ? L("нет", "none") : decisions.prefix(8).joined(separator: "; ")))
+    say(L("  статистика: ", "  stats: ") + stats.sorted { $0.key < $1.key }.map { "\($0.key)=\($0.value)" }.joined(separator: " "))
     lock.unlock()
-    say("готово")
+    say(L("готово", "done"))
     exit(0)
 }
 // Снимок окна настройки и значка строки меню в PNG (для README и проверки вёрстки):
-//   FaceUnlock --snapshot /tmp/out   → window.png, menubar.png
+//   FaceUnlock --snapshot /tmp/out   → window.png, settings.png, menubar.png
 if let i = args.firstIndex(of: "--snapshot") {
     let out = URL(fileURLWithPath: args.index(after: i) < args.endIndex ? args[args.index(after: i)] : ".")
     try? FileManager.default.createDirectory(at: out, withIntermediateDirectories: true)
@@ -219,14 +226,16 @@ if let i = args.firstIndex(of: "--snapshot") {
         let agent = UnlockAgent()
         agent.reloadTemplates()
         let model = AppModel(agent: agent)
-        let view = NSHostingView(rootView: MainView(app: model))
-        let win = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 700, height: 640), styleMask: [.titled], backing: .buffered, defer: false)
-        win.contentView = view
-        view.layoutSubtreeIfNeeded()
-        RunLoop.main.run(until: Date().addingTimeInterval(1.5))
-        if let rep = view.bitmapImageRepForCachingDisplay(in: view.bounds) {
-            view.cacheDisplay(in: view.bounds, to: rep)
-            try? rep.representation(using: .png, properties: [:])?.write(to: out.appendingPathComponent("window.png"))
+        for (file, root) in [("window.png", AnyView(MainView(app: model))), ("settings.png", AnyView(SettingsView(app: model).padding()))] {
+            let view = NSHostingView(rootView: root)
+            let win = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 700, height: 640), styleMask: [.titled], backing: .buffered, defer: false)
+            win.contentView = view
+            view.layoutSubtreeIfNeeded()
+            RunLoop.main.run(until: Date().addingTimeInterval(1.5))
+            if let rep = view.bitmapImageRepForCachingDisplay(in: view.bounds) {
+                view.cacheDisplay(in: view.bounds, to: rep)
+                try? rep.representation(using: .png, properties: [:])?.write(to: out.appendingPathComponent(file))
+            }
         }
         for (name, disabled) in [("menubar.png", false), ("menubar-off.png", true)] {
             let icon = Branding.menuBarImage(disabled: disabled)
@@ -259,7 +268,20 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     var statusItem: NSStatusItem!
     var window: NSWindow?
     let statusLine = NSMenuItem(title: "", action: nil, keyEquivalent: "")
-    let enableItem = NSMenuItem(title: "Разблокировка лицом", action: #selector(toggleEnabled), keyEquivalent: "")
+    let enableItem = NSMenuItem(title: "", action: #selector(toggleEnabled), keyEquivalent: "")
+    let aboutItem = NSMenuItem(title: "", action: #selector(showAbout), keyEquivalent: "")
+    let openItem = NSMenuItem(title: "", action: #selector(openWindow), keyEquivalent: ",")
+    let dataItem = NSMenuItem(title: "", action: #selector(openData), keyEquivalent: "")
+    let quitItem = NSMenuItem(title: "", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
+
+    /// Подписи меню — заново при каждом открытии, чтобы смена языка применялась сразу.
+    func updateMenuTitles() {
+        enableItem.title = L("Разблокировка лицом", "Face unlock")
+        aboutItem.title = L("О программе FaceUnlock", "About FaceUnlock")
+        openItem.title = L("Настройка…", "Settings…")
+        dataItem.title = L("Открыть папку данных", "Open data folder")
+        quitItem.title = L("Выйти", "Quit")
+    }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         try? FaceUnlockPaths.ensureSupportDirectory()
@@ -274,17 +296,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         menu.addItem(.separator())
         enableItem.target = self
         menu.addItem(enableItem)
-        let about = NSMenuItem(title: "О программе FaceUnlock", action: #selector(showAbout), keyEquivalent: "")
-        about.target = self
-        menu.addItem(about)
-        let open = NSMenuItem(title: "Настройка…", action: #selector(openWindow), keyEquivalent: ",")
-        open.target = self
-        menu.addItem(open)
-        let logs = NSMenuItem(title: "Открыть папку данных", action: #selector(openData), keyEquivalent: "")
-        logs.target = self
-        menu.addItem(logs)
+        for item in [aboutItem, openItem, dataItem] {
+            item.target = self
+            menu.addItem(item)
+        }
         menu.addItem(.separator())
-        menu.addItem(NSMenuItem(title: "Выйти", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q"))
+        menu.addItem(quitItem)
+        updateMenuTitles()
         statusItem.menu = menu
 
         // Первый запуск или чего-то не хватает — сразу показываем окно настройки.
@@ -297,18 +315,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         let text: String
         if let block = agent.blockReason {
             switch block {
-            case .disabled: text = "Выключено"
-            case .lockedOut: text = "Заблокировано после ошибок"
-            case .reauthRequired: text = "Нужен вход паролем"
-            case .noTemplates: text = agent.isModelLoaded ? "Нет зарегистрированного лица" : "Нет модели распознавания"
-            case .noPassword: text = "Пароль не сохранён"
+            case .disabled: text = L("Выключено", "Disabled")
+            case .lockedOut: text = L("Заблокировано после ошибок", "Locked out after failed attempts")
+            case .reauthRequired: text = L("Нужен вход паролем", "Password login required")
+            case .noTemplates: text = agent.isModelLoaded ? L("Нет зарегистрированного лица", "No face enrolled") : L("Нет модели распознавания", "No recognition model")
+            case .noPassword: text = L("Пароль не сохранён", "Password not saved")
             }
         } else if !PasswordInjector.isAccessibilityTrusted {
-            text = "Нет разрешения «Универсальный доступ»"
+            text = L("Нет разрешения «Универсальный доступ»", "No Accessibility permission")
         } else {
-            text = "Готово · разблокировок: \(agent.state.totalFaceUnlocks)"
+            text = L("Готово · разблокировок: \(agent.state.totalFaceUnlocks)", "Ready · unlocks: \(agent.state.totalFaceUnlocks)")
         }
         statusLine.title = text
+        updateMenuTitles()
         statusItem.button?.image = Branding.menuBarImage(disabled: !agent.settings.enabled)
         enableItem.state = agent.settings.enabled ? .on : .off
     }

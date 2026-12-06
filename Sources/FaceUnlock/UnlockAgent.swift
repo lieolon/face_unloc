@@ -59,14 +59,14 @@ final class UnlockAgent {
     var hasTemplates: Bool { !templates.isEmpty }
     var hasPassword: Bool { SecretStore.exists(.loginPassword) }
     var modelStatus: String {
-        guard let pipeline else { return pipelineError ?? "модель не загружена" }
+        guard let pipeline else { return pipelineError ?? L("модель не загружена", "model not loaded") }
         // Идентификатор вида «FaceEmbedder|w600k_r50|автор» — показываем человеку понятное имя.
         let parts = pipeline.embedder.identifier.split(separator: "|").map(String.init)
         let version = parts.count > 1 ? parts[1] : parts.first ?? "?"
         let known = ["w600k_r50": "ArcFace R50 (InsightFace)"]
         var text = known[version] ?? version
-        text += pipeline.embedder.isBundled ? " · встроенная" : " · своя, из папки Models"
-        if pipeline.antiSpoof != nil { text += " · защита от подделки (PAD)" }
+        text += pipeline.embedder.isBundled ? L(" · встроенная", " · built-in") : L(" · своя, из папки Models", " · custom, from the Models folder")
+        if pipeline.antiSpoof != nil { text += L(" · защита от подделки (PAD)", " · anti-spoofing (PAD)") }
         return text
     }
     var templateList: [FaceTemplate] { templates }
@@ -310,7 +310,7 @@ final class UnlockAgent {
                     DispatchQueue.main.asyncAfter(deadline: .now() + 4) { [weak self] in
                         guard let self, self.monitor.isLocked, self.phase == .injecting else { return }
                         self.faceUnlockInFlightUntil = nil
-                        self.lastMessage = "пароль не подошёл — обновите его в настройках"
+                        self.lastMessage = L("пароль не подошёл — обновите его в настройках", "password was rejected — update it in settings")
                         self.stopCamera()
                         self.phase = .blocked
                         Log.event("password-rejected")

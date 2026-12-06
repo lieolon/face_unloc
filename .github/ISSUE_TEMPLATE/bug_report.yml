@@ -1,36 +1,36 @@
-name: Ошибка
-description: Что-то работает не так
+name: Bug / Ошибка
+description: Something doesn't work / Что-то работает не так
 labels: [bug]
 body:
   - type: markdown
     attributes:
       value: |
-        Уязвимости безопасности сюда не пишите — см. SECURITY.md.
-        **Никогда не вставляйте пароль** и не прикладывайте фото лица.
+        Security vulnerabilities go to SECURITY.md, not here. **Never paste your password** or attach face photos.
+        Уязвимости — см. SECURITY.md. **Никогда не вставляйте пароль** и не прикладывайте фото лица.
   - type: textarea
     id: what
     attributes:
-      label: Что произошло
-      description: Что вы делали, что ожидали и что получили.
+      label: What happened / Что произошло
+      description: What you did, what you expected and what you got.
     validations:
       required: true
   - type: input
     id: version
     attributes:
-      label: Версия FaceUnlock
+      label: FaceUnlock version
       placeholder: "0.2.0"
     validations:
       required: true
   - type: input
     id: mac
     attributes:
-      label: Mac и версия macOS
+      label: Mac and macOS version
       placeholder: "MacBook Air M2, macOS 15.3"
     validations:
       required: true
   - type: textarea
     id: status
     attributes:
-      label: Вывод `--status`
+      label: Output of `--status`
       description: "/Applications/FaceUnlock.app/Contents/MacOS/FaceUnlock --status"
       render: text

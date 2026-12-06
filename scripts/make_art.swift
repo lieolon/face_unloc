@@ -168,12 +168,21 @@ func renderDMGBackground(scale: CGFloat) -> CGImage {
     NSGraphicsContext.saveGraphicsState()
     NSGraphicsContext.current = ns
     let para = NSMutableParagraphStyle(); para.alignment = .center
+    let ink = NSColor(srgbRed: 0.16, green: 0.18, blue: 0.35, alpha: 1)
+    let soft = NSColor(srgbRed: 0.35, green: 0.37, blue: 0.5, alpha: 1)
+    // Две строки: английская крупно, русская под ней.
+    ("Drag FaceUnlock to Applications" as NSString).draw(
+        in: CGRect(x: 0, y: 22, width: 640, height: 28),
+        withAttributes: [.font: NSFont.systemFont(ofSize: 18, weight: .semibold), .foregroundColor: ink, .paragraphStyle: para])
     ("Перетащите FaceUnlock в «Программы»" as NSString).draw(
-        in: CGRect(x: 0, y: 30, width: 640, height: 30),
-        withAttributes: [.font: NSFont.systemFont(ofSize: 18, weight: .semibold), .foregroundColor: NSColor(srgbRed: 0.16, green: 0.18, blue: 0.35, alpha: 1), .paragraphStyle: para])
+        in: CGRect(x: 0, y: 50, width: 640, height: 22),
+        withAttributes: [.font: NSFont.systemFont(ofSize: 14), .foregroundColor: soft, .paragraphStyle: para])
+    ("If macOS won't open it: System Settings → Privacy & Security → “Open Anyway”" as NSString).draw(
+        in: CGRect(x: 20, y: 280, width: 600, height: 18),
+        withAttributes: [.font: NSFont.systemFont(ofSize: 11), .foregroundColor: soft, .paragraphStyle: para])
     ("Если macOS не даст открыть: Настройки → Конфиденциальность и безопасность → «Всё равно открыть»" as NSString).draw(
-        in: CGRect(x: 20, y: 292, width: 600, height: 24),
-        withAttributes: [.font: NSFont.systemFont(ofSize: 11), .foregroundColor: NSColor(srgbRed: 0.35, green: 0.37, blue: 0.5, alpha: 1), .paragraphStyle: para])
+        in: CGRect(x: 20, y: 298, width: 600, height: 18),
+        withAttributes: [.font: NSFont.systemFont(ofSize: 11), .foregroundColor: soft, .paragraphStyle: para])
     NSGraphicsContext.restoreGraphicsState()
     return ctx.makeImage()!
 }

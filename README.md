@@ -3,77 +3,79 @@
 <h1 align="center">FaceUnlock</h1>
 
 <p align="center">
-  Разблокировка Mac лицом через встроенную камеру — как Face ID на iPhone.<br>
-  Всё локально: снимки лица не сохраняются, в сеть ничего не уходит.
+  Unlock your Mac with your face using the built-in camera — just like Face ID on iPhone.<br>
+  Everything runs locally: face images are never saved and nothing leaves your Mac.
 </p>
 
 <p align="center">
-  <a href="https://github.com/lieolon/face_unloc/releases/latest"><img alt="Release" src="https://img.shields.io/github/v/release/lieolon/face_unloc?label=%D1%81%D0%BA%D0%B0%D1%87%D0%B0%D1%82%D1%8C&color=4B5BE8"></a>
+  <a href="https://github.com/lieolon/face_unloc/releases/latest"><img alt="Release" src="https://img.shields.io/github/v/release/lieolon/face_unloc?label=download&color=4B5BE8"></a>
   <img alt="macOS 15+" src="https://img.shields.io/badge/macOS-15%2B-111?logo=apple">
   <img alt="Swift" src="https://img.shields.io/badge/Swift-6-F05138?logo=swift&logoColor=white">
   <a href="https://github.com/lieolon/face_unloc/actions/workflows/ci.yml"><img alt="CI" src="https://github.com/lieolon/face_unloc/actions/workflows/ci.yml/badge.svg"></a>
   <a href="LICENSE"><img alt="License: MIT" src="https://img.shields.io/badge/license-MIT-10C2C8"></a>
 </p>
 
-<p align="center"><i>English: Face ID-style unlock for Macs with a built-in camera. On-device ArcFace + Vision, liveness checks, password typed only into the Apple-signed login window.</i></p>
+<p align="center"><b>English</b> · <a href="README.ru.md">Русский</a></p>
 
-> ⚠️ Это удобство, а не защита уровня Touch ID. Обычная 2D-камера не видит глубину, поэтому
-> качественная видеозапись лица или маска теоретически могут обмануть проверку. Для FileVault и
-> первого входа после перезагрузки пароль всё равно нужен.
+> ⚠️ This is a convenience, not Touch ID-level security. A regular 2D camera can't see depth, so a
+> high-quality video of your face or a mask could in theory fool it. You still need your password
+> for FileVault and for the first login after a restart.
 
-## Быстрый старт
+## Quick start
 
-1. Скачайте `FaceUnlock-<версия>.dmg` со страницы [Releases](https://github.com/lieolon/face_unloc/releases/latest)
-   и перетащите приложение в «Программы».
-2. Приложение не нотаризовано Apple, поэтому при первом запуске откройте «Системные настройки →
-   Конфиденциальность и безопасность» и нажмите «Всё равно открыть».
-3. Пройдите шаги на вкладке «Готовность», добавьте лицо и проверьте его на вкладке «Тест».
+1. Download `FaceUnlock-<version>.dmg` from [Releases](https://github.com/lieolon/face_unloc/releases/latest)
+   and drag the app to Applications.
+2. The app is not notarized by Apple, so on first launch open System Settings → Privacy & Security
+   and click "Open Anyway".
+3. Complete the steps on the Readiness tab, add your face and check it on the Test tab.
 
-Подробно — в [docs/INSTALL.md](docs/INSTALL.md). Нужен Mac на Apple Silicon с macOS 15 или новее и
-камерой (у Mac mini и Mac Studio — см. раздел [Камера](#камера)).
+The interface is available in English and Russian: it follows the system language and can be changed
+on the Settings tab.
 
-## Как это работает
+Details: [docs/INSTALL.md](docs/INSTALL.md). You need a Mac with macOS 15 or later and a camera
+(tested on Apple Silicon; for Mac mini and Mac Studio see [Camera](#camera)).
 
-1. Когда экран блокируется, агент в строке меню включает встроенную камеру. USB-камеры, Continuity
-   Camera и виртуальные камеры по умолчанию отклоняются.
-2. Vision находит лицо и 5 опорных точек. Лицо выравнивается преобразованием подобия по эталону
-   ArcFace и вырезается в квадрат 112×112.
-3. CoreML-модель превращает лицо в вектор признаков. Этот вектор сравнивается косинусным сходством с
-   зарегистрированными шаблонами.
-4. Решение принимается не по одному кадру: нужно, чтобы **K из N кадров** совпали с одним и тем же
-   человеком, без неоднозначности между людьми, и чтобы проверка живости прошла. Проверка живости
-   включает поиск стоп-кадра, микродвижения лица, моргание (по желанию) и PAD-модель (по желанию).
-5. Перед вводом пароля агент проверяет:
-   - что элемент в фокусе — защищённое поле процесса `loginwindow`, подписанного Apple (проверка
-     через `SecCodeCheckValidity`);
-   - что поле пустое;
-   - что модификаторы не зажаты и пользователь ничего не набирает.
+## How it works
 
-   Только после этого пароль читается из Keychain и вводится посимвольно Unicode-событиями, затем
-   нажимается Return.
-6. После ручной блокировки, когда вы ещё сидите перед Mac, разблокировка начнётся только если вы
-   отойдёте (лица нет 1,5 с) и вернётесь или нажмёте любую клавишу. Выход из сна или заставки
-   разблокирует сразу.
-7. После 5 неудачных попыток (число настраивается) разблокировка лицом отключается до ручного входа.
-   Можно также требовать пароль раз в N часов.
+1. When the screen locks, the menu bar agent turns on the built-in camera. USB cameras, Continuity
+   Camera and virtual cameras are rejected by default.
+2. Vision finds the face and 5 landmarks. The face is aligned to the ArcFace reference with a
+   similarity transform and cropped to 112×112.
+3. A CoreML model turns the face into a feature vector, which is compared with the enrolled templates
+   by cosine similarity.
+4. The decision is never based on a single frame: **K of N frames** must match the same person, with
+   no ambiguity between people, and the liveness check must pass. Liveness covers frozen-frame
+   detection, subtle face movement, blinking (optional) and a PAD model (optional).
+5. Before typing the password the agent checks:
+   - that the focused element is a secure text field of the Apple-signed `loginwindow` process
+     (verified with `SecCodeCheckValidity`);
+   - that the field is empty;
+   - that no modifier keys are held and the user isn't typing.
 
-## Сборка из исходников
+   Only then is the password read from the Keychain and typed character by character as Unicode
+   events, followed by Return.
+6. After a manual lock while you're still at the Mac, unlocking starts only after you step away (no
+   face for 1.5 s) and come back, or press any key. Waking from sleep or the screensaver unlocks
+   right away.
+7. After 5 failed attempts (configurable) face unlock is disabled until you log in manually. You can
+   also require the password every N hours.
 
-### 1. Сборка
+## Building from source
+
+### 1. Build
 
 ```bash
 scripts/build_app.sh --install
 ```
 
-Скрипт подписывает приложение первой найденной identity «Apple Development». Нужна именно
-**постоянная** подпись: элементы Keychain и системные разрешения привязаны к подписи приложения.
-При ad-hoc подписи после каждой пересборки macOS будет заново спрашивать доступ, а на экране
-блокировки этот вопрос не увидеть.
+The script signs the app with the first "Apple Development" identity it finds. A **stable** signature
+matters: Keychain items and system permissions are tied to the app's signature. With ad-hoc signing
+macOS asks for access again after every rebuild, and you can't see that prompt on the lock screen.
 
-### 2. Модель распознавания (обязательно)
+### 2. Recognition model (required)
 
-Веса модели не входят в репозиторий из-за лицензий. Пример с ArcFace R50 из InsightFace (лицензия
-весов разрешает только некоммерческое использование):
+Model weights are not in the repository because of their licenses. Example with ArcFace R50 from
+InsightFace (the weights are licensed for non-commercial use only):
 
 ```bash
 python3.12 -m venv .venv && source .venv/bin/activate
@@ -95,73 +97,74 @@ unzip -o /tmp/buffalo_l.zip w600k_r50.onnx -d /tmp/buffalo_l
 python3 Tools/convert_model.py --onnx /tmp/buffalo_l/w600k_r50.onnx
 ```
 
-Модель сохраняется в `~/Library/Application Support/FaceUnlock/Models/FaceEmbedder.mlpackage`.
-Подходит любая CoreML-модель с таким именем, у которой вход — выровненное лицо 112×112, а выход —
-вектор признаков.
+The model is saved to `~/Library/Application Support/FaceUnlock/Models/FaceEmbedder.mlpackage`.
+Any CoreML model with that name works if its input is an aligned 112×112 face and its output is a
+feature vector.
 
-Модель для защиты от подделки (PAD) подключать не обязательно. Если она есть, её нужно положить
-рядом под именем `AntiSpoof.mlpackage`. Порог и индекс класса «живое лицо» задаются в настройках.
+An anti-spoofing (PAD) model is optional. If you have one, put it next to it as
+`AntiSpoof.mlpackage`. The threshold and the "live" class index are set in Settings.
 
-### 3. Настройка в окне «FaceUnlock → Настройка…»
+### 3. Setup in "FaceUnlock → Settings…"
 
-1. Вкладка **Готовность**: дайте доступ к камере и «Универсальному доступу», сохраните пароль входа
-   (перед сохранением он проверяется через OpenDirectory) и включите автозапуск.
-2. Вкладка **Лица**: «Добавить лицо», затем медленно поверните голову прямо, влево, вправо, вверх и
-   вниз. Второе лицо (например, в очках) можно добавить отдельно.
-3. Вкладка **Тест**: здесь видно сходство с каждым лицом, состояние глаз, движение и итоговое решение.
-   По этим данным подберите **порог сходства** во вкладке «Настройки». Порог должен быть заметно
-   выше, чем показывают чужие лица, и ниже, чем показывает ваше.
-4. Заблокируйте Mac (Ctrl+Cmd+Q), отойдите и вернитесь, либо закройте крышку и откройте её снова.
+1. **Readiness** tab: grant camera and Accessibility access, save your login password (it is verified
+   with OpenDirectory before saving) and turn on launch at login.
+2. **Faces** tab: "Add face", then slowly turn your head straight, left, right, up and down. You can
+   add a second look (for example, with glasses) separately.
+3. **Test** tab: shows the similarity to each face, eye state, motion and the final decision. Use it
+   to pick the **similarity threshold** on the Settings tab: it should be clearly above what other
+   faces score and below what your face scores.
+4. Lock your Mac (Ctrl+Cmd+Q), step away and come back, or close and reopen the lid.
 
-### 4. Установщик DMG
+### 4. DMG installer
 
 ```bash
 scripts/build_app.sh --universal --with-model --dmg
 ```
 
-Собирает `build/FaceUnlock-<версия>.dmg` с вложенной моделью (берётся из `~/Library/Application Support/FaceUnlock/Models/`,
-см. шаг 2). Для DMG с фоном и раскладкой иконок нужен `dmgbuild` (`pip install dmgbuild`), без
-него соберётся простой DMG. Иконку и фон перерисовывает `swift scripts/make_art.swift`.
+Builds `build/FaceUnlock-<version>.dmg` with the model bundled (taken from
+`~/Library/Application Support/FaceUnlock/Models/`, see step 2). The styled DMG with background and
+icon layout needs `dmgbuild` (`pip install dmgbuild`); without it a plain DMG is built. The icon and
+background are redrawn by `swift scripts/make_art.swift`.
 
-## Проверка модели (ArcFace R50, 05.12.2026)
+## Model check (ArcFace R50, 2026-12-05)
 
-Конвертация: CoreML (FP16) против PyTorch — cos 0,997. Эмбеддинг из Swift-кода совпадает с эталоном
-PyTorch на той же картинке, то есть порядок каналов и нормировка верные.
+Conversion: CoreML (FP16) vs PyTorch — cosine 0.997. The embedding from the Swift code matches the
+PyTorch reference on the same image, so channel order and normalization are correct.
 
-Распознавание на публичных фото из примеров `ageitgey/face_recognition` (`FaceUnlock --compare`):
+Recognition on public photos from the `ageitgey/face_recognition` examples (`FaceUnlock --compare`):
 
-| Пара | Сходство |
+| Pair | Similarity |
 |---|---|
-| Obama ↔ Obama, три разных снимка | 0,738 / 0,756 / 0,757 |
-| Obama ↔ Biden | −0,062 / −0,044 / −0,044 |
+| Obama ↔ Obama, three different photos | 0.738 / 0.756 / 0.757 |
+| Obama ↔ Biden | −0.062 / −0.044 / −0.044 |
 
-Порог по умолчанию 0,52 стоит с запасом с обеих сторон. На живой камере свой порог лучше уточнить во
-вкладке «Тест».
+The default threshold of 0.52 leaves a margin on both sides. With a live camera it's best to fine-tune
+it on the Test tab.
 
-Диагностика:
+Diagnostics:
 
 ```bash
 /Applications/FaceUnlock.app/Contents/MacOS/FaceUnlock --compare a.jpg b.jpg
 ```
 
-Эта команда находит и выравнивает лица на фото и печатает попарное сходство.
+Finds and aligns faces in the photos and prints pairwise similarity.
 
 ```bash
 open -n /Applications/FaceUnlock.app --args --camera-check /tmp/fu-check
 ```
 
-Эта команда ≈12 с регистрирует лицо во временный шаблон, ≈12 с распознаёт и пишет отчёт в
+Enrolls your face into a temporary template for ≈12 s, recognizes for ≈12 s and writes a report to
 `/tmp/fu-check/report.txt`.
 
-## Камера
+## Camera
 
-1. Сначала используется встроенная камера Mac.
-2. Если её нет, используется камера Apple Studio Display.
-3. Если нет и её, нужно включить **«Разрешить внешние камеры»**. Тогда подойдут USB-вебкамера или
-   iPhone через Continuity Camera.
+1. The Mac's built-in camera is used first.
+2. If there is none, the Apple Studio Display camera is used.
+3. Otherwise turn on **"Allow external cameras"**: a USB webcam or an iPhone via Continuity Camera
+   will then work.
 
-У **Mac mini и Mac Studio** встроенной камеры нет, поэтому им нужен третий вариант. Учтите, что
-виртуальные камеры (OBS и т.п.) тоже выглядят как «внешние», поэтому этот режим менее безопасен.
+**Mac mini and Mac Studio** have no built-in camera, so they need option 3. Note that virtual
+cameras (OBS and the like) also look "external", so this mode is less secure.
 
 ## CLI
 
@@ -169,63 +172,65 @@ open -n /Applications/FaceUnlock.app --args --camera-check /tmp/fu-check
 /Applications/FaceUnlock.app/Contents/MacOS/FaceUnlock --status
 ```
 
-Другие флаги: `--reset-lockout`, `--forget-password`, `--forget-faces`, `--compare`, `--embed`, `--camera-check`, `--snapshot`, `--help`.
+Other flags: `--reset-lockout`, `--forget-password`, `--forget-faces`, `--compare`, `--embed`, `--camera-check`, `--snapshot`, `--help`.
+Set `FACEUNLOCK_LANG=en` or `ru` to force the interface language.
 
-## Данные
+## Data
 
-`~/Library/Application Support/FaceUnlock/` (каталог с правами 0700, файлы 0600):
+`~/Library/Application Support/FaceUnlock/` (directory 0700, files 0600):
 
-| Файл | Содержимое |
+| File | Contents |
 |---|---|
-| `settings.json` | Настройки |
-| `state.json` | Счётчик ошибок, блокировка, время последнего ручного входа |
-| `templates.enc` | Векторы лиц, зашифрованные AES-256-GCM. Ключ хранится в Keychain |
-| `events.jsonl` | Журнал событий без паролей, изображений и векторов |
-| `Models/` | CoreML-модели |
+| `settings.json` | Settings |
+| `state.json` | Failed-attempt counter, lockout, time of the last manual login |
+| `templates.enc` | Face vectors encrypted with AES-256-GCM. The key is kept in the Keychain |
+| `events.jsonl` | Event log without passwords, images or vectors |
+| `Models/` | CoreML models |
 
-В Keychain хранятся сервис `com.lielon.FaceUnlock`, учётные записи `login-password` и `template-key`
-с атрибутами `ThisDeviceOnly` и без синхронизации с iCloud. Снимки лица никогда не пишутся на диск,
-а в сеть приложение не обращается вообще.
+The Keychain holds service `com.lielon.FaceUnlock` with accounts `login-password` and `template-key`,
+both `ThisDeviceOnly` and not synced to iCloud. Face images are never written to disk, and the app
+never makes network connections.
 
-## Разработка
+## Development
 
 ```bash
 swift test
 ```
 
-Тесты покрывают ядро (`Sources/FaceUnlockCore`): выравнивание лица, косинусное сходство,
-моргание и стоп-кадры, кворум и неоднозначность, политику блокировки, шифрование шаблонов.
+The tests cover the core (`Sources/FaceUnlockCore`): face alignment, cosine similarity, blinks and
+frozen frames, quorum and ambiguity, lockout policy, template encryption.
 
 ```
-Sources/FaceUnlockCore/   логика без системных фреймворков (тестируется)
-  FaceMath.swift          преобразование подобия по эталону ArcFace, векторная математика
-  Liveness.swift          открытость глаз и моргание, микродвижения и стоп-кадр
-  AuthEngine.swift        решение по кадрам: кворум K из N, неоднозначность, живость, PAD
-  Policy.swift            шлюз после блокировки (A, B, C), блокировка после ошибок, повторный пароль
-  Templates.swift         шаблоны, AES-GCM, отбор кадров при регистрации
-Sources/FaceUnlock/       приложение
-  SessionMonitor.swift    блокировка, заставка, сон дисплея
-  CameraFeed.swift        AVCapture, выбор камеры (встроенная по умолчанию)
-  FaceAnalyzer.swift      Vision, 5 точек, выравнивание 112×112
-  Embedder.swift          CoreML: автоопределение входа, эмбеддер и PAD
-  UnlockAgent.swift       оркестрация на экране блокировки
-  PasswordInjector.swift  проверки AX и подписи loginwindow, ввод Unicode-событиями
+Sources/FaceUnlockCore/   logic without system frameworks (tested)
+  FaceMath.swift          similarity transform to the ArcFace reference, vector math
+  Liveness.swift          eye openness and blinks, subtle motion and frozen frames
+  AuthEngine.swift        per-frame decision: K-of-N quorum, ambiguity, liveness, PAD
+  Policy.swift            post-lock gate, lockout after failures, periodic password
+  Templates.swift         templates, AES-GCM, frame selection during enrollment
+Sources/FaceUnlock/       the app
+  SessionMonitor.swift    lock, screensaver, display sleep
+  CameraFeed.swift        AVCapture, camera selection (built-in by default)
+  FaceAnalyzer.swift      Vision, 5 landmarks, 112×112 alignment
+  Embedder.swift          CoreML: input auto-detection, embedder and PAD
+  UnlockAgent.swift       orchestration on the lock screen
+  PasswordInjector.swift  AX and loginwindow signature checks, Unicode event typing
   SecretStore.swift       Keychain
-  Models.swift, Views.swift, main.swift   интерфейс (строка меню и SwiftUI) и CLI
+  Localization.swift      English / Russian interface strings
+  Models.swift, Views.swift, main.swift   UI (menu bar and SwiftUI) and CLI
 ```
 
-## Ограничения
+## Limitations
 
-- После перезагрузки или выхода из системы агент не запущен, поэтому первый вход всегда по паролю.
-- Поверх экрана блокировки нет анимаций: для этого нужен приватный SkyLight API. При неудачной
-  попытке проигрывается системный звук.
-- Если сменили пароль macOS, обновите его во вкладке «Готовность». Иначе агент будет вводить старый
-  пароль, и каждая такая попытка засчитается системой как ошибка входа.
+- After a restart or logout the agent isn't running, so the first login always needs the password.
+- There are no animations over the lock screen: that would need the private SkyLight API. A failed
+  attempt plays a system sound.
+- If you change your macOS password, update it on the Readiness tab. Otherwise the agent will keep
+  typing the old password, and each such attempt counts as a failed login in macOS.
 
-## Лицензия
+## License
 
-Код — [MIT](LICENSE). Модель распознавания ArcFace R50 ([InsightFace](https://github.com/deepinsight/insightface)),
-вложенная в готовые сборки, под эту лицензию не подпадает: её веса разрешено использовать только
-некоммерчески. Если вы собираете коммерческий продукт, замените модель своей.
+Code: [MIT](LICENSE). The ArcFace R50 recognition model ([InsightFace](https://github.com/deepinsight/insightface))
+bundled into release builds is not covered by this license: its weights may be used for
+non-commercial purposes only. If you're building a commercial product, replace the model with your own.
 
-Безопасность: см. [SECURITY.md](SECURITY.md). История версий: [CHANGELOG.md](CHANGELOG.md).
+Security: see [SECURITY.md](SECURITY.md). Version history: [CHANGELOG.md](CHANGELOG.md).

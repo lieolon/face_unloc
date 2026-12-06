@@ -1,4 +1,12 @@
-# Изменения
+# Changelog / Изменения
+
+## 0.3.0 — 2026-12-06
+
+- English interface. The language follows the system and can be switched on the Settings tab.
+  Английский интерфейс: язык берётся из системы, его можно сменить на вкладке «Настройки».
+- Bilingual DMG installer background and camera permission prompt.
+  Фон установщика и системный запрос доступа к камере на двух языках.
+- English README and installation guide. Английские README и инструкция по установке.
 
 ## 0.2.0 — 6 декабря 2026
 

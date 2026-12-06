@@ -56,13 +56,19 @@ enum Branding {
     static func showAbout() {
         let credits = NSMutableAttributedString()
         let body: [NSAttributedString.Key: Any] = [.font: NSFont.systemFont(ofSize: 11), .foregroundColor: NSColor.secondaryLabelColor]
-        credits.append(NSAttributedString(string: """
+        credits.append(NSAttributedString(string: L("""
         Разблокировка Mac взглядом.
         Всё работает локально: снимки лица не сохраняются, в сеть ничего не отправляется.
 
         Это удобство, а не замена Touch ID: обычная камера не видит глубину.
         Модель распознавания — ArcFace (InsightFace), только для некоммерческого использования.
-        """, attributes: body))
+        """, """
+        Unlock your Mac at a glance.
+        Everything runs locally: face images are never saved and nothing is sent over the network.
+
+        This is a convenience, not a Touch ID replacement: a regular camera can't see depth.
+        Recognition model: ArcFace (InsightFace), for non-commercial use only.
+        """), attributes: body))
         NSApp.activate(ignoringOtherApps: true)
         NSApp.orderFrontStandardAboutPanel(options: [
             .applicationName: "FaceUnlock",

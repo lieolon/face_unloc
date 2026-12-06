@@ -25,10 +25,10 @@ struct MainView: View {
 
     var body: some View {
         TabView {
-            ReadinessView(app: app).tabItem { Text("Готовность") }
-            FacesView(app: app).tabItem { Text("Лица") }
-            TestView(app: app).tabItem { Text("Тест") }
-            SettingsView(app: app).tabItem { Text("Настройки") }
+            ReadinessView(app: app).tabItem { Text(L("Готовность", "Readiness")) }
+            FacesView(app: app).tabItem { Text(L("Лица", "Faces")) }
+            TestView(app: app).tabItem { Text(L("Тест", "Test")) }
+            SettingsView(app: app).tabItem { Text(L("Настройки", "Settings")) }
         }
         .padding()
         .frame(minWidth: 620, minHeight: 520)
@@ -81,8 +81,8 @@ struct ReadinessView: View {
                             Text(Branding.version).font(.caption).foregroundStyle(.secondary)
                         }
                         Text(done == checks.count
-                             ? "Всё готово. Заблокируйте Mac (⌃⌘Q), отойдите и вернитесь — или просто нажмите любую клавишу."
-                             : "Осталось шагов: \(checks.count - done) из \(checks.count)")
+                             ? L("Всё готово. Заблокируйте Mac (⌃⌘Q), отойдите и вернитесь — или просто нажмите любую клавишу.", "All set. Lock your Mac (⌃⌘Q), step away and come back — or just press any key.")
+                             : L("Осталось шагов: \(checks.count - done) из \(checks.count)", "Steps left: \(checks.count - done) of \(checks.count)"))
                             .foregroundStyle(done == checks.count ? .green : .secondary)
                         ProgressView(value: Double(done), total: Double(checks.count))
                             .tint(done == checks.count ? .green : .accentColor)
@@ -90,59 +90,59 @@ struct ReadinessView: View {
                 }
                 .padding(.vertical, 4)
             }
-            Section("Что нужно для работы") {
-                CheckRow(ok: app.agent.isModelLoaded, title: "Модель распознавания", detail: app.agent.modelStatus,
-                         action: ("Открыть папку", app.openModelsFolder))
+            Section(L("Что нужно для работы", "What's needed")) {
+                CheckRow(ok: app.agent.isModelLoaded, title: L("Модель распознавания", "Recognition model"), detail: app.agent.modelStatus,
+                         action: (L("Открыть папку", "Open folder"), app.openModelsFolder))
                 if !app.agent.isModelLoaded {
-                    Button("Перезагрузить модель") { app.reloadModel() }
+                    Button(L("Перезагрузить модель", "Reload model")) { app.reloadModel() }
                 }
-                CheckRow(ok: app.cameraAuthorized, title: "Доступ к камере", action: ("Разрешить", app.requestCamera))
+                CheckRow(ok: app.cameraAuthorized, title: L("Доступ к камере", "Camera access"), action: (L("Разрешить", "Allow"), app.requestCamera))
                 let cam = CameraFeed.selectDevice(allowExternal: app.settings.allowExternalCameras)
                 let others = CameraFeed.availableDeviceNames()
-                CheckRow(ok: cam != nil, title: "Камера: \(cam?.localizedName ?? "не найдена")",
+                CheckRow(ok: cam != nil, title: L("Камера: ", "Camera: ") + (cam?.localizedName ?? L("не найдена", "not found")),
                          detail: cam != nil ? "" : (others.isEmpty
-                            ? "Подключите USB-камеру или iPhone (Continuity Camera), затем включите «Разрешить внешние камеры» в настройках"
-                            : "Найдены: \(others.joined(separator: ", ")) — включите «Разрешить внешние камеры» в настройках"))
-                CheckRow(ok: app.accessibilityTrusted, title: "Универсальный доступ (ввод пароля)",
-                         detail: "Системные настройки → Конфиденциальность → Универсальный доступ",
-                         action: ("Разрешить", app.requestAccessibility))
+                            ? L("Подключите USB-камеру или iPhone (Continuity Camera), затем включите «Разрешить внешние камеры» в настройках", "Connect a USB camera or an iPhone (Continuity Camera), then turn on “Allow external cameras” in Settings")
+                            : L("Найдены: \(others.joined(separator: ", ")) — включите «Разрешить внешние камеры» в настройках", "Found: \(others.joined(separator: ", ")) — turn on “Allow external cameras” in Settings")))
+                CheckRow(ok: app.accessibilityTrusted, title: L("Универсальный доступ (ввод пароля)", "Accessibility (to type the password)"),
+                         detail: L("Системные настройки → Конфиденциальность → Универсальный доступ", "System Settings → Privacy & Security → Accessibility"),
+                         action: (L("Разрешить", "Allow"), app.requestAccessibility))
                 if !app.accessibilityTrusted {
                     HStack(alignment: .firstTextBaseline) {
-                        Text("Переключатель уже включён, а здесь всё ещё оранжевое? macOS часто применяет это разрешение только после перезапуска. Если не поможет — удалите FaceUnlock из списка кнопкой «−» и добавьте снова.")
+                        Text(L("Переключатель уже включён, а здесь всё ещё оранжевое? macOS часто применяет это разрешение только после перезапуска. Если не поможет — удалите FaceUnlock из списка кнопкой «−» и добавьте снова.", "The switch is already on but this is still orange? macOS often applies this permission only after a restart. If that doesn't help, remove FaceUnlock from the list with “−” and add it again."))
                             .font(.caption).foregroundStyle(.secondary)
-                        Button("Перезапустить FaceUnlock") { app.relaunch() }
+                        Button(L("Перезапустить FaceUnlock", "Restart FaceUnlock")) { app.relaunch() }
                     }
                 }
-                CheckRow(ok: app.agent.hasPassword, title: "Пароль входа сохранён в Keychain")
-                CheckRow(ok: app.agent.hasTemplates, title: "Лицо зарегистрировано", detail: "\(app.agent.templateList.count) шт.")
-                Toggle("Запускать при входе в систему", isOn: Binding(get: { app.loginItemEnabled }, set: { app.setLoginItem($0) }))
+                CheckRow(ok: app.agent.hasPassword, title: L("Пароль входа сохранён в Keychain", "Login password saved in Keychain"))
+                CheckRow(ok: app.agent.hasTemplates, title: L("Лицо зарегистрировано", "Face enrolled"), detail: L("\(app.agent.templateList.count) шт.", "Faces: \(app.agent.templateList.count)"))
+                Toggle(L("Запускать при входе в систему", "Launch at login"), isOn: Binding(get: { app.loginItemEnabled }, set: { app.setLoginItem($0) }))
             }
-            Section("Пароль входа в macOS") {
-                SecureField("Пароль", text: $password)
-                SecureField("Повторите пароль", text: $confirm)
+            Section(L("Пароль входа в macOS", "macOS login password")) {
+                SecureField(L("Пароль", "Password"), text: $password)
+                SecureField(L("Повторите пароль", "Repeat password"), text: $confirm)
                 HStack {
-                    Button(app.agent.hasPassword ? "Обновить пароль" : "Сохранить пароль") {
+                    Button(app.agent.hasPassword ? L("Обновить пароль", "Update password") : L("Сохранить пароль", "Save password")) {
                         switch app.storePassword(password, confirm: confirm) {
-                        case .saved: passwordMessage = "Сохранено"; password = ""; confirm = ""
-                        case .mismatch: passwordMessage = "Пароли не совпадают"
-                        case .wrongPassword: passwordMessage = "Это не пароль пользователя \(NSUserName())"
+                        case .saved: passwordMessage = L("Сохранено", "Saved"); password = ""; confirm = ""
+                        case .mismatch: passwordMessage = L("Пароли не совпадают", "Passwords don't match")
+                        case .wrongPassword: passwordMessage = L("Это не пароль пользователя \(NSUserName())", "This is not the password of user \(NSUserName())")
                         case .error(let e): passwordMessage = e
                         }
                     }
                     .disabled(password.isEmpty)
                     if app.agent.hasPassword {
-                        Button("Удалить пароль", role: .destructive) { app.clearPassword() }
+                        Button(L("Удалить пароль", "Delete password"), role: .destructive) { app.clearPassword() }
                     }
                     Text(passwordMessage).foregroundStyle(.secondary)
                 }
-                Text("Пароль проверяется через систему перед сохранением и хранится только в локальном Keychain (без синхронизации iCloud).")
+                Text(L("Пароль проверяется через систему перед сохранением и хранится только в локальном Keychain (без синхронизации iCloud).", "The password is verified by the system before saving and is kept only in the local Keychain (no iCloud sync)."))
                     .font(.caption).foregroundStyle(.secondary)
             }
             if app.agent.state.lockedOut {
-                Section("Блокировка") {
+                Section(L("Блокировка", "Lockout")) {
                     HStack {
-                        Text("Слишком много неудачных попыток. Войдите паролем или сбросьте.")
-                        Button("Сбросить") { app.agent.resetLockout() }
+                        Text(L("Слишком много неудачных попыток. Войдите паролем или сбросьте.", "Too many failed attempts. Log in with your password or reset."))
+                        Button(L("Сбросить", "Reset")) { app.agent.resetLockout() }
                     }
                 }
             }
@@ -154,7 +154,7 @@ struct ReadinessView: View {
 struct FacesView: View {
     @ObservedObject var app: AppModel
     @StateObject private var enroll = EnrollmentModel()
-    @State private var name = "Основное лицо"
+    @State private var name = L("Основное лицо", "Main face")
 
     var body: some View {
         let _ = app.refreshTick
@@ -172,8 +172,8 @@ struct FacesView: View {
                 }
                 Text(enroll.hint).font(.headline)
                 HStack {
-                    Button("Отмена") { enroll.stop() }
-                    Button("Готово") { enroll.finish() }.disabled(!enroll.canFinish)
+                    Button(L("Отмена", "Cancel")) { enroll.stop() }
+                    Button(L("Готово", "Done")) { enroll.finish() }.disabled(!enroll.canFinish)
                 }
             } else {
                 List {
@@ -181,7 +181,7 @@ struct FacesView: View {
                         HStack {
                             Text(t.name)
                             Spacer()
-                            Text("\(t.embeddings.count) снимков · \(t.createdAt.formatted(date: .abbreviated, time: .shortened))")
+                            Text(L("\(t.embeddings.count) снимков · \(t.createdAt.formatted(date: .abbreviated, time: .shortened))", "\(t.embeddings.count) samples · \(t.createdAt.formatted(date: .abbreviated, time: .shortened))"))
                                 .font(.caption).foregroundStyle(.secondary)
                             Button(role: .destructive) { app.deleteFace(t.id) } label: { Image(systemName: "trash") }
                                 .buttonStyle(.borderless)
@@ -190,12 +190,12 @@ struct FacesView: View {
                 }
                 .frame(minHeight: 140)
                 HStack {
-                    TextField("Название", text: $name).frame(width: 220)
-                    Button("Добавить лицо") { enroll.start(app: app, name: name) }
+                    TextField(L("Название", "Name"), text: $name).frame(width: 220)
+                    Button(L("Добавить лицо", "Add face")) { enroll.start(app: app, name: name) }
                         .disabled(!app.agent.isModelLoaded || name.isEmpty)
                 }
-                if enroll.finished { Text("Лицо добавлено ✓").foregroundStyle(.green) }
-                Text("Добавьте второе лицо (например, в очках) для надёжности. Снимки лица не сохраняются — только зашифрованные векторы признаков.")
+                if enroll.finished { Text(L("Лицо добавлено ✓", "Face added ✓")).foregroundStyle(.green) }
+                Text(L("Добавьте второе лицо (например, в очках) для надёжности. Снимки лица не сохраняются — только зашифрованные векторы признаков.", "Add a second look (for example, with glasses) for reliability. Face images are never saved — only encrypted feature vectors."))
                     .font(.caption).foregroundStyle(.secondary)
             }
             if let e = enroll.error { Text(e).foregroundStyle(.red) }
@@ -212,7 +212,7 @@ struct TestView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             HStack {
-                Button(test.running ? "Остановить" : "Запустить тест") {
+                Button(test.running ? L("Остановить", "Stop") : L("Запустить тест", "Start test")) {
                     test.running ? test.stop() : test.start(app: app)
                 }
                 .disabled(!app.agent.isModelLoaded)
@@ -230,7 +230,7 @@ struct TestView: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
             if let e = test.error { Text(e).foregroundStyle(.red) }
-            Text("Здесь видно сходство с каждым лицом и сигналы живости — по ним подбирайте порог в «Настройках». Пароль в этом режиме не вводится.")
+            Text(L("Здесь видно сходство с каждым лицом и сигналы живости — по ним подбирайте порог в «Настройках». Пароль в этом режиме не вводится.", "Here you can see the similarity to each face and the liveness signals — use them to tune the threshold in Settings. The password is never typed in this mode."))
                 .font(.caption).foregroundStyle(.secondary)
         }
         .onDisappear { test.stop() }
@@ -249,40 +249,48 @@ struct SettingsView: View {
     }
 
     var body: some View {
+        let _ = app.refreshTick
         Form {
             Section {
-                Toggle("Разблокировать Mac лицом", isOn: binding(\.enabled))
-                Toggle("Задержка после ручной блокировки (уйти и вернуться или нажать клавишу)", isOn: binding(\.delayUnlockAfterManualLock))
+                Toggle(L("Разблокировать Mac лицом", "Unlock Mac with face"), isOn: binding(\.enabled))
+                Picker(L("Язык", "Language"), selection: Binding(
+                    get: { UILanguage.override?.rawValue ?? "" },
+                    set: { UILanguage.override = UILanguage(rawValue: $0); app.refreshTick += 1 })) {
+                    Text(L("Как в системе", "System")).tag("")
+                    Text("English").tag("en")
+                    Text("Русский").tag("ru")
+                }
+                Toggle(L("Задержка после ручной блокировки (уйти и вернуться или нажать клавишу)", "Delay after manual lock (step away and back, or press a key)"), isOn: binding(\.delayUnlockAfterManualLock))
             }
-            Section("Распознавание") {
-                LabeledContent("Порог сходства: \(String(format: "%.2f", app.settings.matchThreshold))") {
+            Section(L("Распознавание", "Recognition")) {
+                LabeledContent(L("Порог сходства: \(String(format: "%.2f", app.settings.matchThreshold))", "Similarity threshold: \(String(format: "%.2f", app.settings.matchThreshold))")) {
                     Slider(value: Binding(get: { Double(app.settings.matchThreshold) }, set: { var s = app.settings; s.matchThreshold = Float($0); app.save(s) }), in: 0.30...0.90, step: 0.01)
                 }
-                Stepper("Совпавших кадров нужно: \(app.settings.quorumFrames) из \(app.settings.windowFrames)", value: binding(\.quorumFrames), in: 2...app.settings.windowFrames)
-                Stepper("Окно кадров: \(app.settings.windowFrames)", value: binding(\.windowFrames), in: 3...15)
-                Stepper("Неудачных попыток до блокировки: \(app.settings.maxFailedAttempts)", value: binding(\.maxFailedAttempts), in: 1...10)
+                Stepper(L("Совпавших кадров нужно: \(app.settings.quorumFrames) из \(app.settings.windowFrames)", "Matching frames required: \(app.settings.quorumFrames) of \(app.settings.windowFrames)"), value: binding(\.quorumFrames), in: 2...app.settings.windowFrames)
+                Stepper(L("Окно кадров: \(app.settings.windowFrames)", "Frame window: \(app.settings.windowFrames)"), value: binding(\.windowFrames), in: 3...15)
+                Stepper(L("Неудачных попыток до блокировки: \(app.settings.maxFailedAttempts)", "Failed attempts before lockout: \(app.settings.maxFailedAttempts)"), value: binding(\.maxFailedAttempts), in: 1...10)
             }
-            Section("Проверка живости") {
-                Toggle("Требовать микродвижения лица", isOn: binding(\.requireMotion))
-                Toggle("Требовать моргание", isOn: binding(\.requireBlink))
-                LabeledContent("Порог PAD-модели: \(String(format: "%.2f", app.settings.antiSpoofThreshold))") {
+            Section(L("Проверка живости", "Liveness check")) {
+                Toggle(L("Требовать микродвижения лица", "Require subtle face movement"), isOn: binding(\.requireMotion))
+                Toggle(L("Требовать моргание", "Require blinking"), isOn: binding(\.requireBlink))
+                LabeledContent(L("Порог PAD-модели: \(String(format: "%.2f", app.settings.antiSpoofThreshold))", "PAD model threshold: \(String(format: "%.2f", app.settings.antiSpoofThreshold))")) {
                     Slider(value: Binding(get: { Double(app.settings.antiSpoofThreshold) }, set: { var s = app.settings; s.antiSpoofThreshold = Float($0); app.save(s) }), in: 0...1, step: 0.01)
                 }
             }
-            Section("Безопасность") {
-                Picker("Требовать пароль после", selection: binding(\.reauthIntervalSeconds)) {
-                    Text("Выкл").tag(0.0)
-                    Text("1 час").tag(3600.0)
-                    Text("4 часа").tag(14400.0)
-                    Text("8 часов").tag(28800.0)
-                    Text("24 часа").tag(86400.0)
+            Section(L("Безопасность", "Security")) {
+                Picker(L("Требовать пароль после", "Require password after"), selection: binding(\.reauthIntervalSeconds)) {
+                    Text(L("Выкл", "Off")).tag(0.0)
+                    Text(L("1 час", "1 hour")).tag(3600.0)
+                    Text(L("4 часа", "4 hours")).tag(14400.0)
+                    Text(L("8 часов", "8 hours")).tag(28800.0)
+                    Text(L("24 часа", "24 hours")).tag(86400.0)
                 }
-                Picker("Выключать камеру без лица через", selection: binding(\.idleCameraTimeoutSeconds)) {
-                    Text("1 мин").tag(60.0)
-                    Text("2 мин").tag(120.0)
-                    Text("5 мин").tag(300.0)
+                Picker(L("Выключать камеру без лица через", "Turn camera off with no face after"), selection: binding(\.idleCameraTimeoutSeconds)) {
+                    Text(L("1 мин", "1 min")).tag(60.0)
+                    Text(L("2 мин", "2 min")).tag(120.0)
+                    Text(L("5 мин", "5 min")).tag(300.0)
                 }
-                Toggle("Разрешить внешние камеры (менее безопасно)", isOn: binding(\.allowExternalCameras))
+                Toggle(L("Разрешить внешние камеры (менее безопасно)", "Allow external cameras (less secure)"), isOn: binding(\.allowExternalCameras))
             }
         }
         .formStyle(.grouped)
