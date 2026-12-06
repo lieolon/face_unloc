@@ -1,0 +1,36 @@
+name: Ошибка
+description: Что-то работает не так
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Уязвимости безопасности сюда не пишите — см. SECURITY.md.
+        **Никогда не вставляйте пароль** и не прикладывайте фото лица.
+  - type: textarea
+    id: what
+    attributes:
+      label: Что произошло
+      description: Что вы делали, что ожидали и что получили.
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Версия FaceUnlock
+      placeholder: "0.2.0"
+    validations:
+      required: true
+  - type: input
+    id: mac
+    attributes:
+      label: Mac и версия macOS
+      placeholder: "MacBook Air M2, macOS 15.3"
+    validations:
+      required: true
+  - type: textarea
+    id: status
+    attributes:
+      label: Вывод `--status`
+      description: "/Applications/FaceUnlock.app/Contents/MacOS/FaceUnlock --status"
+      render: text
