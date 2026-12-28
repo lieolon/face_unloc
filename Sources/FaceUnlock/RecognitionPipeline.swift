@@ -8,6 +8,14 @@ struct FrameReport {
         case noFace
         case rejected(String)
         case analyzed
+
+        var logName: String {
+            switch self {
+            case .noFace: return "noFace"
+            case .rejected(let why): return why
+            case .analyzed: return "analyzed"
+            }
+        }
     }
     var status: Status
     var faceCount = 0
@@ -52,6 +60,14 @@ final class RecognitionPipeline {
     func resetLiveness() {
         motion.reset()
         blink.reset()
+    }
+
+    /// Прогрев моделей, пока включается камера: первый прогон после простоя в несколько раз дольше обычного.
+    /// На решение не влияет — ни сходство, ни признаки живости не трогает.
+    func warmUp() {
+        guard let blank = analyzer.warmUp() else { return }
+        _ = try? embedder.embed(blank)
+        _ = antiSpoof?.liveScore(blank)
     }
 
     func process(_ pb: CVPixelBuffer, computeScores: Bool = true) -> FrameReport {

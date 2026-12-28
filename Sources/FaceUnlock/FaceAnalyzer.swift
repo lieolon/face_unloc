@@ -115,6 +115,26 @@ final class FaceAnalyzer {
         ))
     }
 
+    /// Загружает всё нужное для разбора кадра (Vision, CoreImage) на пустой картинке.
+    /// Возвращает пустой кроп для прогрева модели распознавания.
+    func warmUp() -> AlignedFace? {
+        var pb: CVPixelBuffer?
+        let attrs = [kCVPixelBufferIOSurfacePropertiesKey: [:]] as CFDictionary
+        guard CVPixelBufferCreate(nil, 640, 480, kCVPixelFormatType_32BGRA, attrs, &pb) == kCVReturnSuccess, let pb else { return nil }
+        CVPixelBufferLockBaseAddress(pb, [])
+        if let base = CVPixelBufferGetBaseAddress(pb) { memset(base, 128, CVPixelBufferGetDataSize(pb)) }
+        CVPixelBufferUnlockBaseAddress(pb, [])
+        let request = VNDetectFaceLandmarksRequest()
+        request.revision = VNDetectFaceLandmarksRequestRevision3
+        // Рамка задана вручную: иначе без лица в кадре модель точек не загрузится.
+        request.inputFaceObservations = [VNFaceObservation(boundingBox: CGRect(x: 0.3, y: 0.3, width: 0.3, height: 0.4))]
+        let handler = VNImageRequestHandler(cvPixelBuffer: pb, orientation: .up, options: [:])
+        let detect = VNDetectFaceRectanglesRequest()
+        try? handler.perform([detect, request])
+        guard let frame = ciContext.createCGImage(CIImage(cvPixelBuffer: pb), from: CGRect(x: 0, y: 0, width: 640, height: 480)) else { return nil }
+        return warp(frame, transform: Affine2D(a: 0.2, b: 0, c: 0, d: 0.2, tx: 0, ty: 0))
+    }
+
     /// Аффинное «вырезание» лица: transform переводит координаты кадра (верх-лево) в координаты кропа.
     private func warp(_ image: CGImage, transform t: Affine2D) -> AlignedFace? {
         let n = outputSize

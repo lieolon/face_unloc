@@ -33,6 +33,7 @@ final class UnlockAgent {
     private var lastFaceAt: CFTimeInterval = 0
     private var cooldownUntil: CFTimeInterval = 0
     private var intentWasKey = false
+    private var timeline: UnlockTimeline?
 
     private var intentTimer: Timer?
     private var faceUnlockInFlightUntil: Date?
@@ -172,7 +173,7 @@ final class UnlockAgent {
     private func endLockSession() {
         intentTimer?.invalidate()
         intentTimer = nil
-        stopCamera()
+        stopCamera(reason: "unlocked")
         let now = Date()
         if let until = faceUnlockInFlightUntil, now <= until {
             UnlockPolicy.registerFaceUnlock(&state, now: now)
@@ -189,11 +190,26 @@ final class UnlockAgent {
     // MARK: - Камера
 
     private func startCamera() {
-        sync.lock(); processingEnabled = true; lastFaceAt = CACurrentMediaTime(); sync.unlock()
+        sync.lock(); processingEnabled = true; lastFaceAt = CACurrentMediaTime()
+        // Старт могут запросить дважды подряд (пробуждение дисплея и системы) — отсчёт ведём от первого.
+        let isFirstRequest = timeline == nil
+        if isFirstRequest { timeline = UnlockTimeline(startedAt: lastFaceAt) }
+        sync.unlock()
+        if isFirstRequest {
+            // Камера включается больше секунды — за это время успеваем прогреть модели.
+            warmUpQueue.async { [weak self] in
+                guard let self else { return }
+                self.pipelineQueueSync { self.pipeline?.warmUp() }
+                self.markStage(.modelReady)
+            }
+        }
         camera.start(allowExternal: settings.allowExternalCameras) { [weak self] err in
+            if err == nil { self?.markStage(.cameraStarted) }
             DispatchQueue.main.async {
                 guard let self else { return }
                 if let err {
+                    // Следующее включение — новая попытка: свой отсчёт и свой прогрев.
+                    self.sync.lock(); self.timeline = nil; self.sync.unlock()
                     self.lastMessage = "\(err)"
                     self.phase = .blocked
                     Log.event("camera-error", ["error": "\(err)"])
@@ -205,14 +221,28 @@ final class UnlockAgent {
         }
     }
 
-    private func stopCamera() {
-        sync.lock(); processingEnabled = false; sync.unlock()
+    private func stopCamera(reason: String) {
+        sync.lock()
+        processingEnabled = false
+        let finished = timeline
+        timeline = nil
+        sync.unlock()
         camera.stop()
+        if let finished {
+            var fields = finished.fields(endedAt: CACurrentMediaTime())
+            fields["reason"] = reason
+            Log.event("unlock-timing", fields)
+        }
+    }
+
+    private func markStage(_ stage: UnlockTimeline.Stage) {
+        let t = CACurrentMediaTime()
+        sync.lock(); timeline?.mark(stage, at: t); sync.unlock()
     }
 
     private func pauseCamera(reason: String) {
         guard camera.isRunning || phase == .scanning || phase == .waitingForIntent else { return }
-        stopCamera()
+        stopCamera(reason: reason)
         phase = .cameraPaused
         Log.event("camera-paused", ["reason": reason])
     }
@@ -256,12 +286,14 @@ final class UnlockAgent {
     // MARK: - Кадры (очередь камеры)
 
     private let pipelineLock = NSLock()
+    private let warmUpQueue = DispatchQueue(label: "com.lielon.FaceUnlock.warmup", qos: .userInitiated)
     private func pipelineQueueSync(_ body: () -> Void) {
         pipelineLock.lock(); body(); pipelineLock.unlock()
     }
 
     private func handleFrame(_ pb: CVPixelBuffer, at t: CFTimeInterval) {
         sync.lock()
+        timeline?.mark(.firstFrame, at: t)
         let enabled = processingEnabled && t >= cooldownUntil
         sync.unlock()
         guard enabled else { return }
@@ -272,12 +304,22 @@ final class UnlockAgent {
         pipelineLock.unlock()
 
         let facePresent = report.faceCount > 0
+        let done = CACurrentMediaTime()
         sync.lock()
+        timeline?.noteFrame(kind: report.status.logName, elapsedMs: report.elapsedMs)
+        if facePresent { timeline?.mark(.firstFace, at: done) }
+        if report.status == .analyzed { timeline?.mark(.firstGoodFrame, at: done) }
         if facePresent { lastFaceAt = t }
         let armed = gate.noteFrame(facePresent: facePresent, at: t)
+        if armed { timeline?.mark(.gateOpen, at: done) }
         var decision: AuthDecision?
         if armed, report.status == .analyzed {
             decision = engine.process(FrameEvidence(scores: report.scores, padLiveScore: report.padLiveScore, liveness: report.liveness, timestamp: t))
+            switch decision {
+            case .pending(let why) where why.hasPrefix("waiting-"): timeline?.mark(.quorum, at: done)
+            case .unlock: timeline?.mark(.quorum, at: done); timeline?.mark(.matched, at: done)
+            default: break
+            }
         }
         let clearOne = intentWasKey
         sync.unlock()
@@ -305,13 +347,14 @@ final class UnlockAgent {
                 guard let self else { return }
                 Log.event("inject", ["outcome": "\(outcome)"])
                 if outcome == .submitted {
+                    self.markStage(.typed)
                     // Если через 4 с экран всё ещё заблокирован — пароль, вероятно, устарел (сменили пароль macOS).
                     // Не повторяем, чтобы не копить неудачные входы в системе.
                     DispatchQueue.main.asyncAfter(deadline: .now() + 4) { [weak self] in
                         guard let self, self.monitor.isLocked, self.phase == .injecting else { return }
                         self.faceUnlockInFlightUntil = nil
                         self.lastMessage = L("пароль не подошёл — обновите его в настройках", "password was rejected — update it in settings")
-                        self.stopCamera()
+                        self.stopCamera(reason: "password-rejected")
                         self.phase = .blocked
                         Log.event("password-rejected")
                     }
@@ -321,7 +364,7 @@ final class UnlockAgent {
                     self.lastMessage = why
                     if why == "user-typing" || why == "field-not-empty" {
                         // Пользователь вводит пароль сам — не мешаем до конца этой блокировки.
-                        self.stopCamera()
+                        self.stopCamera(reason: why)
                         self.phase = .blocked
                     } else if self.monitor.isLocked {
                         self.sync.lock()
@@ -345,7 +388,7 @@ final class UnlockAgent {
         saveState()
         Log.event("attempt-failed", ["kind": kind, "detail": detail, "failed": state.failedAttempts])
         if state.lockedOut {
-            stopCamera()
+            stopCamera(reason: "locked-out")
             phase = .lockedOut
             Log.event("locked-out")
         } else {

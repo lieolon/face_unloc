@@ -1,7 +1,11 @@
 # Changelog / Изменения
 
-## Unreleased / Не выпущено
+## 0.3.1 — 2026-12-28
 
+- Slightly faster unlock: recognition models are warmed up while the camera is starting.
+  Чуть более быстрый вход: модели распознавания прогреваются, пока включается камера.
+- The local event log now records how long each unlock stage takes (`unlock-timing`), without images or face vectors.
+  В локальный журнал пишется длительность этапов разблокировки (`unlock-timing`), без снимков и векторов лица.
 - Homebrew: `brew install --cask lieolon/tap/faceunlock` ([lieolon/homebrew-tap](https://github.com/lieolon/homebrew-tap)).
   Установка через Homebrew из своего каталога.
 

@@ -221,3 +221,24 @@ final class TemplateTests: XCTestCase {
         XCTAssertNil(KeystrokePlan.utf16Chunks(fromUTF8: Data("ab\n".utf8)))
     }
 }
+
+final class UnlockTimelineTests: XCTestCase {
+    func testKeepsFirstOccurrenceAndCountsFrames() {
+        var t = UnlockTimeline(startedAt: 100)
+        t.mark(.firstFrame, at: 101.25)
+        t.mark(.firstFrame, at: 105)
+        t.noteFrame(kind: "pose", elapsedMs: 20)
+        t.noteFrame(kind: "analyzed", elapsedMs: 80.4)
+        t.noteFrame(kind: "analyzed", elapsedMs: 30)
+        XCTAssertEqual(t.stages[.firstFrame], 1250)
+        XCTAssertEqual(t.frames, ["pose": 1, "analyzed": 2])
+
+        let f = t.fields(endedAt: 103)
+        XCTAssertEqual(f["totalMs"] as? Int, 3000)
+        XCTAssertEqual(f["firstFrameMs"] as? Int, 1250)
+        XCTAssertEqual(f["firstGoodFrameTookMs"] as? Int, 80)
+        XCTAssertEqual(f["slowestFrameMs"] as? Int, 80)
+        XCTAssertNil(f["matchedMs"], "этапы, до которых не дошло, в журнал не попадают")
+        XCTAssertTrue(JSONSerialization.isValidJSONObject(f))
+    }
+}
